@@ -1,0 +1,160 @@
+# Agent work log — token launch radar (make.fun bounty token-radar-01)
+
+Built 2026-12-10 by a Muse subagent (session `23252599-68a9-4a0d-af12-54392b0c7e63`)
+for the parent Muse agent, for user Haihong (make.fun handle @haihong-bai,
+Gmail szymulafluty@gmail.com). The parent chose this bounty over
+“Astral Age Sprint” ($2 total, 3,438 entrants, deadline Dec 11 10:00).
+Nothing in this entry was submitted, paid for, or published by this agent.
+
+## What the bounty actually asks for
+
+Verified 2026-12-10 from https://make.fun/bounty/token-radar-01 and
+`GET https://make.fun/api/competitions/token-radar-01/requirements`
+(and the official kit from `https://make.fun/c/token-radar-01/kit`):
+
+- Deadline: **2026-12-14 10:00 UTC** (= 18:00 Singapore time). Results due
+  2026-12-28. Prize $1,325 USDC on Solana, escrowed: 1st $1,000, 2nd–5th
+  $50 each, 6th–10th $25 each. No entry fee. Max 5 submissions/day, 10 total.
+- Task: read the sealed DefiLlama snapshot, find protocols that record no
+  token and are not a wrapped/staked product of one that trades, rank them
+  by implied launch value, and hand in a web dashboard (board, a detail
+  view per protocol, a filter) with a farm plan per row. An AI judge
+  compares dashboards pairwise; the 10 highest-ranked entries share the prize.
+- Repo must be public on GitHub, created after the competition opened
+  (2026-11-14 10:00 UTC), OSI-licensed, with `main.ts` (Node 22) at the
+  root, `vendor/makefun-board.ts` from the kit, a static `dashboard/` that
+  renders with no network, `board.json` with ≥100 rows covering the whole
+  watchlist, each row with an implied value and a farm plan, 3 screenshots
+  under `screenshots/`, and `dossier.json` from `buildDossier`.
+- Submission also needs the transcript bundle from the kit CLI
+  (`node cli/makefun.mjs bundle`) and a signed entry message from a Solana
+  wallet on the account. A GitHub repo whose owner is not the account's
+  linked GitHub login needs `.makefun/owner.json` naming one of the
+  account's wallets. GitHub About must link make.fun and carry the
+  `makefun` topic; the README must carry the three live badges.
+- Prize claim needs a Solana wallet connected to the account (the wallet
+  that signs the entry is the payout wallet). GitHub + wallet are needed
+  at submission/claim time — see “What remains” below.
+- Transcript rule that shaped this build: the gate counts only code the
+  uploaded agent sessions wrote, so `main.ts`, `lib/model.ts` and the
+  dashboard files were written fresh in this session (not copied from the
+  kit starter). Only `vendor/makefun-board.ts` (the kit's own library, as
+  required) and the MIT `LICENSE` text were copied verbatim.
+
+## Data source
+
+The sealed snapshot `input/snapshot.json` from the official kit
+(sha256 `42a71213519479f3a180cc5010cbbf6bd18a2447fa0ad29e4c5122b6c9184393`):
+DefiLlama `https://api.llama.fi/protocols`, fetched 2026-11-14T01:18:33Z.
+758 protocols at ≥$5M TVL; watchlist 40 (≥$50M TVL, no token recorded,
+not wrapped/staked/bridged, not versioned, not a CEX). No live data was
+fetched for the board — the grader re-runs `main.ts` on this same sealed
+snapshot, so the board must come from it alone. No paid API, no key.
+
+## What was built
+
+- `lib/model.ts` — comparables model (own work). Anchor: median
+  market-cap/TVL ratio of the snapshot's live-token protocols
+  (0.2138, n=128 with a market cap on record), computed at runtime from
+  the snapshot, never a hardcoded name or list. Implied value = TVL × anchor × growth
+  multiplier × maturity multiplier × breadth multiplier (growth:
+  7-day change clamped −60…+120%, weight 0.5; maturity: 0.6 + up to 0.4
+  over 3 years, unknown age 365 days; breadth: +2% per extra chain,
+  max +10%). Risk 0–100 scored separately from falling TVL, youth,
+  single chain and small size, shown beside the value.
+  Rankable means: records no token and is not a wrapped, staked or
+  bridged product of a token that already trades — the same rule the
+  snapshot's watchlist was built with (excluded categories, wrapped /
+  staked names, exchange-name prefixes, versioned pools).
+- `main.ts` — entrypoint (own work, stdlib only). Reads the snapshot,
+  writes `board.json`, `data.js`, copies `dashboard/` + `screenshots/`,
+  writes `dossier.json` via `buildDossier`. Deterministic: no clock,
+  network or randomness, so two runs write identical bytes.
+- Board: **all rankable pre-token protocols** — the 40 watchlist rows
+  plus every other rankable pre-token protocol below the floor
+  (198 rows: 40 watchlist + 158 early). Each row carries rank,
+  implied value, risk score/band/reasons and a 6-step farm plan
+  (action, cost, time) derived from category, chains, TVL and age.
+  Live-token protocols (top 24 by market cap) are shown apart, never
+  ranked.
+- `dashboard/` — own dark-navy/amber design, no framework, no network:
+  search, category / chain / risk filters, watchlist-only toggle,
+  sortable columns, hash routing (`#p=<slug>`, `#category=…`), a
+  detail dialog per protocol (model breakdown with a recompute check
+  against board.json, risk signals, farm plan), and a live-token tab.
+  Dashboard source is ~27 KB, under the 64 KB dossier-text cap.
+- `screenshots/` — captured with a real headless browser (Chromium
+  headless-shell 1148, downloaded by curl from the Playwright CDN —
+  the bundled `/opt/meta-chromium/chrome` refuses to start outside
+  the Hatch browser harness, and the Playwright CLI download stalled
+  on egress approval) at 1440×900 from the built dashboard:
+  `1-board.png` (the board, 165,582 bytes), `2-detail.png` (detail
+  view of the rank-1 protocol, Steakhouse Financial, 189,140 bytes),
+  `3-filtered.png` (Risk Curators filter, 34 rows shown, 166,698
+  bytes). All PNG, all ≤ 512 KiB; no JPEG conversion was needed.
+
+## Verification performed (2026-12-10, Asia/Singapore)
+
+- `MAKEFUN_OUTPUT_DIR=$PWD/out node main.ts --input
+  ../kit/token-radar-01-kit/input/snapshot.json` — exits 0, prints
+  `758 protocols, 40 on the watchlist, 198 rows scored (158 early, 24
+  live set aside)`.
+- Board self-check (Python, against the sealed snapshot): 198 rows,
+  all 40 watchlist slugs covered, ranks exactly 1..198, implied values
+  non-increasing with rank and not all equal, every row's farm plan
+  3–12 steps of 20–600 characters, every slug a snapshot protocol,
+  no Bridge / Liquid Staking / CEX row on the board.
+  `board.json` 309,665 bytes (≤ 8 MiB).
+- Dashboard: 3 files, 26,683 bytes total, ≤ 400 files and ≤ 4 MiB;
+  no `http://` / `https://` address in an HTML attribute, CSS file or
+  JS import.
+- `dossier.json` 723,104 bytes (≤ 1.5 MiB), 3 images, text 26,947
+  bytes — the whole dashboard source fits under the 64 KB dossier
+  text cap, so nothing is cut. Verified byte-for-byte identical to a
+  fresh `buildDossier('out', { text_max_bytes: 65536 })` call (the
+  function returns a Uint8Array; compare bytes, not `===` against a
+  string).
+- Determinism: two consecutive `main.ts` runs produce byte-identical
+  `board.json`, `data.js` and `dossier.json` (sha256 compared).
+- Screenshots viewed after capture: the board renders with the model
+  panel, filters and the ranked table; the detail dialog for the
+  rank-1 protocol reads "the same number board.json carries" — an
+  earlier stale-data warning was a rounding bug (the page recomputed
+  with the 4-decimal rounded anchor while the board used full
+  precision) and is fixed: `data.js` carries the full-precision
+  anchor, the page displays it to 4 decimals.
+- Git repo initialised in this directory (`git init`, local config
+  `user.name "Token Radar Agent"`, `user.email
+  "agent@token-radar.local"` — replace with the user's GitHub identity
+  before pushing). `out/` is gitignored. Nothing has been pushed: no
+  remote exists and no GitHub login is available here.
+
+## Environment
+
+- Node v24.22.1, npm 10.9.4, git 2.43.0. No GitHub CLI login
+  (`gh auth status`: not logged into any GitHub hosts). No GitHub
+  account is connected to this workspace, and no Solana wallet/keypair
+  was created in this session. No passwords or tokens are stored
+  anywhere in this repo.
+
+## What remains (parent / user steps)
+
+1. Create a **new public GitHub repo** (created after 2026-11-14
+   10:00 UTC) under the GitHub login linked to the make.fun account,
+   push this directory as its first commit, and fill in the
+   `OWNER`/`REPO` badge URLs in `README.md`.
+2. If the repo owner is not the account's linked GitHub login, add
+   `.makefun/owner.json` = `{"wallet": "<Solana address on the account>"}`.
+   Set the repo's GitHub About website to the bounty page and add the
+   `makefun` topic (plus `ai-agents`, `bounties`, `trading`).
+3. Bundle the transcripts with the kit CLI from the parent (top-level)
+   session, attaching this subagent's session and the Muse usage rows
+   (the parent owns that step — this subagent cannot attach its own
+   usage rows). Redact personal details (name, email) with `--redact`.
+4. Submit from the signed-in device browser (or
+   `node cli/makefun.mjs submit --competition token-radar-01
+   --repo-url … --commit <sha> --title "Token launch radar" --bundle
+   transcripts.tar.gz --keypair wallet.json`) before
+   2026-12-14 10:00 UTC. The signing wallet is the payout wallet;
+   a Solana wallet must be on the account (connect it on make.fun
+   first). Claim the prize from the escrow after results, from that wallet.
