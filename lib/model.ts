@@ -1045,7 +1045,7 @@ export function farmSteps(
   const weeks = Math.max(2, Math.round(hold / 7));
   return [
     {
-      text: `Open a fresh wallet for ${p.name} only, fund it on ${chain}, and keep its seed phrase offline; never farm from your main wallet.`,
+      text: `Before funding: open ${p.name}'s official site from its DefiLlama listing, verify the app domain and contract addresses, and check withdrawals are open. Then open a fresh wallet for ${p.name} only, fund it on ${chain}, keep its seed phrase offline, and test a $5 deposit-and-withdraw before sizing up; never farm from your main wallet.`,
       cost: 'under $3 of gas for the first transaction',
       time: '5 minutes',
     },
@@ -1069,19 +1069,19 @@ export function farmSteps(
           },
         ]),
     {
-      text: `Hold for at least ${hold} days (${weeks} weekly actions) so the activity spans more than one snapshot; check the position every Sunday.`,
+      text: `Hold for at least ${hold} days (${weeks} weekly actions) so the activity spans more than one snapshot. Every Sunday log TVL, balance, points (if shown) and transaction hashes; a missing points balance or changed terms is a review trigger, not a reason to add capital.`,
       cost: `the $${capital} stays in the position; no new capital`,
       time: `${hold} days, 2 minutes a check`,
     },
     {
       text: riskBand === 'High'
-        ? `Exit rule: if ${p.name}'s TVL falls another 15% or withdrawals pause, withdraw the same day and stop; this is a Caution row.`
-        : `Exit rule: if ${p.name}'s TVL falls 25% from today or a launch is announced with no points conversion, withdraw within a week. Break-even launch odds at this size: ${Math.round(breakEvenOdds * 100)}%; if your own odds are lower, skip.`,
+        ? `Exit rule (never-farm triggers): if ${p.name}'s TVL falls another 15%, withdrawals pause, or points terms are cut, withdraw the same day and stop; do not average down. This is a High-risk row, sized at half capital for that reason.`
+        : `Exit rule: review at TVL -15% from today; exit within a week at -25%, if withdrawals pause, points terms are cut, or a launch is announced with no points conversion. Never farm if you cannot withdraw a test amount. Break-even launch odds at this size: ${Math.round(breakEvenOdds * 100)}%; if your own odds are lower, skip.`,
       cost: 'about $4 of gas to unwind',
       time: '10 minutes when triggered',
     },
     {
-      text: `Claim only from the link ${p.name} publishes on its own page, and log wallet, dates and transactions so the position can be repeated or unwound.`,
+      text: `Claim only from the link ${p.name} publishes on its own verified page — never from a DM, reply or search ad — and never sign an unlimited approval to claim. Log wallet, dates, amounts and transaction hashes so the position can be repeated or unwound and taxed.`,
       cost: 'no fee to check, and never pay to claim',
       time: '10 minutes at claim',
     },

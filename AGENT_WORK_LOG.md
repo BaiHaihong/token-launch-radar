@@ -280,3 +280,15 @@ Title: "Radar v7: ensemble value 2.93x held-out, odds AUC
 0.837/Brier 0.161, 758=198+416+144, 12 FARM".
 Screenshots regenerated 1440x900: dark evidence cover / rank-1
 dossier / FARM-only filter.
+- Content depth (not just cover): every board row now shows risk band/
+  score and break-even odds beside the verdict; the caption states the
+  FARM/THIN/SKIP gates and net formula; the ledger states honest
+  limits (band coverage misses, odds are a proxy, net is a scenario
+  with 10k-120k sensitivity). The dossier replaces the dense note
+  with WHY-verdict / RISK & EXIT / PEERS & SENSITIVITY boxes: gate-by-
+  gate decision basis, EV-minus-costs arithmetic, quantified review/
+  exit triggers and never-farm condition, nearest live peers with
+  mcap/TVL, and net at four wallet counts. Farm plans now start with
+  official-domain/contract verification and a $5 test withdrawal,
+  log TVL/balance/points/tx hashes weekly, and claim only from the
+  verified page with no unlimited approvals.

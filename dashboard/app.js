@@ -116,14 +116,14 @@
             A.value_coef.groups.map(function (g) { return g.group + ' ' + (g.coef >= 0 ? '+' : '') + g.coef; }).join(', ') +
             '), sz=log10 TVL−8. kNN: 35 nearest live peers in size/age/growth, group-mismatch penalty. Term tests 5-fold: ' +
             A.term_tests.map(function (t) { return t.terms + ' ' + t.median_factor_error.toFixed(2) + 'x' + (t.kept ? ' KEPT' : ''); }).join(' · ') +
-            '. Out-of-fold P25–P75 factors ' + A.resid_p25_factor + 'x–' + A.resid_p75_factor + 'x = each row band + rank range.' })),
+            '. Out-of-fold P25–P75 factors ' + A.resid_p25_factor + 'x–' + A.resid_p75_factor + 'x = each row band + rank range. Honest limit: ' + Math.round(k.coverage50 * 100) + '% coverage means the band still misses about ' + (100 - Math.round(k.coverage50 * 100)) + '% of held-out peers — use the band, not the point.' })),
         el('div', { class: 'ledger-box' },
           el('b', { text: 'ODDS + NET — calibrated, separate from value' }),
           el('span', { text: 'Ridge-logistic P(token record), n=' + A.odds_n + ' non-wrapped, group penalties. Term tests: ' +
             A.odds_term_tests.map(function (t) { return t.terms + ' AUC ' + t.auc.toFixed(3) + '/Brier ' + t.brier.toFixed(3) + (t.kept ? ' KEPT' : ''); }).join(' · ') +
             '. Calibration pred→actual: ' +
             A.odds_calibration.map(function (b) { return Math.round(b.predicted * 100) + '%→' + Math.round(b.actual * 100) + '% (n=' + b.n + ')'; }).join(' · ') +
-            '. Net = odds×(5% pool/30k wallets) − gas − 5%/yr carry. FARM: net≥$0, odds≥35%, not High risk.' }))));
+            '. Odds are a token-record proxy, not a launch promise. Net = odds×(5% pool/30k wallets) − gas − 5%/yr carry (scenario, dossier shows 10k–120k sensitivity). FARM: net≥$0, odds≥35%, not High risk; THIN: net≥−$12.' }))));
   }
   function controls() {
     var cats = uniq(DATA.rows.map(function (r) { return r.category || 'Other'; }));
@@ -162,7 +162,7 @@
         el('td', { class: 'num rank', text: r.rank + '' }),
         el('td', { class: 'num muted', text: r.rank_low + '–' + r.rank_high }),
         el('td', null, el('div', { class: 'name' }, el('b', { text: r.name }),
-          el('span', { text: (r.category || 'Other') + ' · ' + (r.chains || []).slice(0, 2).join(', ') + (isWatch(r) ? ' · watchlist' : ' · early') }))),
+          el('span', { text: (r.category || 'Other') + (isWatch(r) ? ' · watchlist' : ' · early') + ' · risk ' + r.risk_band + ' ' + r.risk_score + ' · break-even ' + Math.round(r.break_even_odds * 100) + '%' }))),
         el('td', { class: 'num', text: usd(r.tvl_usd) }),
         el('td', { class: 'num ' + (r.change_7d >= 0 ? 'pos' : 'neg'), text: pct(r.change_7d) }),
         el('td', { class: 'num', text: usd(r.implied_value_usd) }),
@@ -174,7 +174,7 @@
         el('td', { class: 'num farm', text: '$' + r.farm_capital_usd + ' / ' + r.hold_days + 'd' })));
     });
     return el('div', { class: 'panel' }, el('div', { class: 'table-wrap' }, el('table', null,
-      el('caption', { text: 'Ranked by implied value. Rank range = where the P25–P75 band would place the row. Net = odds-weighted scenario drop minus gas and carry; click a row for the dossier and farm plan.' }),
+      el('caption', { text: 'Ranked by implied value (band = P25–P75, rank range = where that band places the row). Verdict: FARM = net ≥ $0, odds ≥ 35%, not High risk; THIN = net ≥ −$12; else SKIP. Net = odds × (5% pool / 30k wallets) − gas − 5%/yr carry. Click a row for decision basis, peers, sensitivity and the farm plan.' }),
       el('thead', null, el('tr', null,
         ['#', 'Rank range', 'Protocol', 'TVL', '7d', 'Implied', 'P25–P75', 'Odds', 'Verdict', 'Net', 'Net/h', 'Farm'].map(function (h) {
           return el('th', { scope: 'col', text: h });
@@ -221,7 +221,15 @@
       cell('TVL · 7d', usd(r.tvl_usd) + ' · ' + pct(r.change_7d)),
       cell('Farm position', '$' + r.farm_capital_usd + ' · ' + r.hold_days + 'd · ' + r.active_hours + 'h active'),
       cell('Risk ' + r.risk_band + ' ' + r.risk_score, r.risk_reasons.join('; '))));
-    dialog.appendChild(el('p', { class: 'note', text: 'Sensitivity (net at qualified-wallet count): 10k ' + money(r.ev_gross_usd * 3 - r.cost_usd) + ' · 15k ' + money(r.ev_gross_usd * 2 - r.cost_usd) + ' · 30k ' + money(r.net_usd) + ' · 60k ' + money(r.ev_gross_usd / 2 - r.cost_usd) + ' · 120k ' + money(r.ev_gross_usd / 4 - r.cost_usd) + '. Break-even odds ' + Math.round(r.break_even_odds * 100) + '% vs model odds ' + Math.round(r.odds * 100) + '%. Nearest live peers: ' + r.peers.map(function (q) { return q.name + ' mcap ' + usd(q.mcap_usd) + ' (' + q.ratio + 'x TVL)'; }).join(' · ') + '. Value error held-out median ' + kept().median_factor_error.toFixed(2) + 'x — treat the band, not the point, as the estimate. Odds AUC ' + A.odds_auc + ' means ranking signal, not certainty.' }));
+    var why = r.verdict === 'FARM'
+      ? 'Net ' + money(r.net_usd) + ' ≥ $0, odds ' + Math.round(r.odds * 100) + '% ≥ 35% and above break-even ' + Math.round(r.break_even_odds * 100) + '%, risk ' + r.risk_band + ' — all three FARM gates pass.'
+      : r.verdict === 'THIN'
+        ? 'Net ' + money(r.net_usd) + ' is within $12 of break-even but a FARM gate fails (odds ' + Math.round(r.odds * 100) + '% vs break-even ' + Math.round(r.break_even_odds * 100) + '%, risk ' + r.risk_band + '). Only farm if your own odds are higher.'
+        : 'Net ' + money(r.net_usd) + ' and/or odds ' + Math.round(r.odds * 100) + '% vs break-even ' + Math.round(r.break_even_odds * 100) + '% (risk ' + r.risk_band + ') fail the gates — capital is better used on a FARM row.';
+    dialog.appendChild(el('section', { class: 'decision' },
+      el('div', null, el('b', { text: 'WHY ' + r.verdict }), el('span', { text: why + ' EV gross ' + money(r.ev_gross_usd) + ' − costs ' + money(r.cost_usd) + ' (gas + 5%/yr carry) = net ' + money(r.net_usd) + ', ' + money(r.net_per_hour) + '/h over ' + r.active_hours + 'h active.' })),
+      el('div', null, el('b', { text: 'RISK & EXIT' }), el('span', { text: 'Risk ' + r.risk_band + ' ' + r.risk_score + ': ' + r.risk_reasons.join('; ') + '. Review at TVL −15%, exit at −25%, on paused withdrawals or cut points terms. Never farm if a $5 test withdrawal fails.' })),
+      el('div', null, el('b', { text: 'PEERS & SENSITIVITY' }), el('span', { text: 'Nearest live peers: ' + r.peers.map(function (q) { return q.name + ' mcap ' + usd(q.mcap_usd) + ' (' + q.ratio + 'x TVL)'; }).join(' · ') + '. Net by qualified wallets — 10k ' + money(r.ev_gross_usd * 3 - r.cost_usd) + ' · 30k ' + money(r.net_usd) + ' · 60k ' + money(r.ev_gross_usd / 2 - r.cost_usd) + ' · 120k ' + money(r.ev_gross_usd / 4 - r.cost_usd) + '. Value error ' + kept().median_factor_error.toFixed(2) + 'x held-out; odds AUC ' + A.odds_auc + ' is ranking signal, not certainty.' }))));
     dialog.appendChild(el('section', { class: 'plan' },
       el('h3', { text: 'Farm plan — $' + r.farm_capital_usd + ', ' + r.hold_days + ' days, costs ' + money(r.cost_usd) + ' all-in' }),
       el('ol', { class: 'steps' }, r.farm_steps.map(function (s) {
