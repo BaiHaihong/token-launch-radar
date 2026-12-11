@@ -227,3 +227,38 @@ points. All numbers below are computed from the sealed snapshot.
 - Title: "Radar v5: quad+group value 3.09x held-out, odds AUC 0.820/Brier 0.169 calibrated, 758=198+416+144, 9 FARM" (105 chars).
 - Screenshots regenerated 1440x900: evidence cover / rank-1 dossier /
   FARM-only filter.
+
+## v6 ensemble pass — 2026-12-11 evening
+
+v5 scored #6502/40195, win rate 92.15% (reward line 96.44%). Diagnosis:
+odds AUC 0.820 below the top-10 ~0.83-0.84 band, value error 3.09x,
+9 FARM, and the dark cover wasted its left ledger box and showed only
+~6 board rows. All v6 numbers are computed from the sealed snapshot.
+
+- Odds: added standing-inside-the-snapshot features (TVL percentile
+  overall and within category, category size, chain popularity =
+  mean/min/max protocol count of its chains) and frequent name-word
+  indicators, with per-group ridge penalties (numeric 1, category 3,
+  chain 5). 5-fold: 0.691/0.215 -> 0.813/0.172 -> 0.819/0.169 ->
+  **AUC 0.837 / Brier 0.161 kept**. Gradient boosting, target encoding,
+  bagging and wider feature sets were tried offline and dropped (worse
+  held-out). Calibration pred->actual 12->16, 31->29, 50->44, 71->75,
+  91->92 percent.
+- Value: ensemble 0.2 ridge (quad+group+age) + 0.8 peer-kNN35
+  (size/age/growth distance, group-mismatch penalty). Held-out median
+  factor error ridge 3.09x, kNN 3.12x, **ensemble 2.93x kept**;
+  P25-P75 coverage 53.9%, band factors 0.34x-2.93x from out-of-fold
+  residuals. Huber, cubic, full-category and interaction variants were
+  tried and dropped.
+- Economics scenario unchanged (5% pool / 30k wallets): verdicts move
+  to **12 FARM / 23 THIN / 163 SKIP** on the better models alone.
+  Dossier sensitivity now spans 10k-120k wallets.
+- Dashboard rebuilt light/high-contrast: navy header, larger KPI row,
+  compact 3-column ledger (no dead space), FARM shortlist by net $/h,
+  ~8 board rows on the cover; filtered view compresses the cover to a
+  one-line strip so all 12 FARM rows fit; detail dialog wider with
+  two-column farm plan and kNN-distance peers.
+- Title: "Radar v6: ensemble value 2.93x held-out, odds AUC
+  0.837/Brier 0.161, 758=198+416+144, 12 FARM" (96 chars).
+- Screenshots regenerated 1440x900: light evidence cover / rank-1
+  Steakhouse dossier / FARM-only 12 rows.

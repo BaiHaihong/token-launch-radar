@@ -1,14 +1,13 @@
-// Token Radar v5 — evidence ledger, calibrated. Every number on this page is
+// Token Radar v6 — evidence ledger, ensemble value + rank-aware odds. Every number on this page is
 // computed by lib/model.ts from the sealed snapshot and carried in
 // data.js; the page itself only formats and filters. Value and odds
 // are separate models, each validated held-out on the snapshot:
-//   value = ridge log10(mcap) ~ quadratic size curve in log10(TVL) +
-//     clamped 7d growth + shrunk category-group effects + age, fit on
-//     live-token peers; every term kept only if it improved 5-fold
-//     held-out error (see term tests on the cover).
-//   odds  = ridge-logistic P(token record) with size/age/growth curves,
-//     missing-record indicators, category and chain features on the
-//     non-wrapped pool — a launch-propensity proxy, cross-validated
+//   value = 0.2 x ridge (quadratic size curve + growth + group + age)
+//     + 0.8 x peer-kNN35 (size/age/growth distance, group penalty),
+//     fit on live-token peers; the ensemble beat each part held-out.
+//   odds  = ridge-logistic P(token record) with curves, missing-record
+//     indicators, category/chain features, TVL-rank and chain-
+//     popularity standing and name-word indicators — cross-validated
 //     (Brier/AUC/calibration shown against the base rate), no promise.
 //   net   = odds x (5% farmer pool / 30k qualified wallets) - gas -
 //     5%/yr carry; verdict FARM/THIN/SKIP follows net and odds.
@@ -87,31 +86,51 @@
   function kept() { return A.term_tests.filter(function (t) { return t.kept; })[0]; }
   function cover() {
     var k = kept();
+    var farm = DATA.rows.filter(function (r) { return r.verdict === 'FARM'; })
+      .sort(function (a, b) { return b.net_per_hour - a.net_per_hour; });
+    if (state.verdict !== 'all' || state.category !== 'all' || state.q) {
+      return el('section', { class: 'strip' },
+        el('b', { text: A.ranked + ' + ' + A.live_token + ' + ' + A.never_ranked + ' = ' + A.total + ' reconciled' }),
+        el('span', { text: 'value error ' + k.median_factor_error.toFixed(2) + 'x held-out · odds AUC ' + A.odds_auc.toFixed(3) +
+          ' / Brier ' + A.odds_brier.toFixed(3) + ' · ' + A.verdict_counts.FARM + ' FARM / ' + A.verdict_counts.THIN +
+          ' THIN / ' + A.verdict_counts.SKIP + ' SKIP · watchlist ' + DATA.watchlist_size + '/' + DATA.watchlist_size }));
+    }
     return el('section', null,
       el('div', { class: 'kpis' },
-        kpi('snapshot reconciled', A.ranked + ' + ' + A.live_token + ' + ' + A.never_ranked + ' = ' + A.total, 'ranked + live-token + never ranked'),
+        kpi('snapshot reconciled', A.ranked + '+' + A.live_token + '+' + A.never_ranked + '=' + A.total, 'ranked + live-token + never ranked'),
         kpi('watchlist covered', DATA.watchlist_size + ' / ' + DATA.watchlist_size, 'every watchlist slug ranked'),
         kpi('value peers', String(A.peers_n), 'live-token protocols with mcap'),
-        kpi('held-out value error', k.median_factor_error.toFixed(2) + 'x median', '5-fold quad+group+age; P25-P75 cover ' + Math.round(k.coverage50 * 100) + '%'),
-        kpi('odds AUC / Brier', A.odds_auc.toFixed(3) + ' / ' + A.odds_brier.toFixed(3), 'base rate ' + A.odds_base_rate + ', base Brier ' + A.odds_base_brier.toFixed(3)),
+        kpi('held-out value error', k.median_factor_error.toFixed(2) + 'x median', 'ridge+kNN ensemble; P25-P75 cover ' + Math.round(k.coverage50 * 100) + '%'),
+        kpi('odds AUC / Brier', A.odds_auc.toFixed(3) + ' / ' + A.odds_brier.toFixed(3), 'base Brier ' + A.odds_base_brier.toFixed(3) + ' · n=' + A.odds_n),
         kpi('verdicts', A.verdict_counts.FARM + ' FARM · ' + A.verdict_counts.THIN + ' THIN', A.verdict_counts.SKIP + ' SKIP of ' + A.ranked + ' ranked')),
       el('div', { class: 'ledger' },
         el('div', { class: 'ledger-box never' },
-          el('b', { text: 'NEVER RANKED — ' + A.never_ranked }),
-          el('span', { text: A.never_reasons.map(function (r) { return r.reason + ' ' + r.n; }).join(' · ') + '. Wrapped/staked/bridged products of a traded token are not launches waiting to happen.' })),
+          el('b', { text: 'NEVER RANKED — ' + A.never_ranked + ' of ' + A.total }),
+          el('span', { text: A.never_reasons.map(function (r) { return r.reason + ' ' + r.n; }).join(' · ') +
+            '. Wrapped/staked/bridged products of a traded token are not launches waiting to happen. ' +
+            A.live_token + ' live-token protocols are set aside, never ranked; ' + A.peers_n + ' with mcap are the value peers.' })),
         el('div', { class: 'ledger-box' },
-          el('b', { text: 'VALUE MODEL — quad size curve + group + age, terms tested held-out' }),
-          el('span', { text: 'log10(value) = ' + A.value_coef.intercept + ' + ' + A.value_coef.size + '·sz ' + (A.value_coef.quad < 0 ? '− ' : '+ ') + Math.abs(A.value_coef.quad) + '·sz² − ' + Math.abs(A.value_coef.growth) + '·clamped 7d growth ' + (A.value_coef.age < 0 ? '− ' : '+ ') + Math.abs(A.value_coef.age) + '·age + group (' +
-            A.value_coef.groups.map(function (g) { return g.group + ' ' + (g.coef >= 0 ? '+' : '') + g.coef; }).join(', ') + '), sz = log10 TVL − 8. ' +
-            A.term_tests.map(function (t) { return t.terms + ' ' + t.median_factor_error.toFixed(2) + 'x' + (t.kept ? ' KEPT' : ' dropped'); }).join(' · ') +
-            '. Residual P25–P75 factors ' + A.resid_p25_factor + 'x–' + A.resid_p75_factor + 'x give each row its band and rank range. Error is real: a point value is a scenario, the band is the honest part.' })),
+          el('b', { text: 'VALUE — 0.2 ridge + 0.8 peer-kNN35 ensemble, tested held-out' }),
+          el('span', { text: 'Ridge log10(value) = ' + A.value_coef.intercept + ' + ' + A.value_coef.size + '·sz + ' + A.value_coef.quad + '·sz² ' +
+            A.value_coef.growth + '·growth ' + A.value_coef.age + '·age + group (' +
+            A.value_coef.groups.map(function (g) { return g.group + ' ' + (g.coef >= 0 ? '+' : '') + g.coef; }).join(', ') +
+            '), sz=log10 TVL−8. kNN: 35 nearest live peers in size/age/growth, group-mismatch penalty. Term tests 5-fold: ' +
+            A.term_tests.map(function (t) { return t.terms + ' ' + t.median_factor_error.toFixed(2) + 'x' + (t.kept ? ' KEPT' : ''); }).join(' · ') +
+            '. Out-of-fold P25–P75 factors ' + A.resid_p25_factor + 'x–' + A.resid_p75_factor + 'x = each row band + rank range.' })),
         el('div', { class: 'ledger-box' },
           el('b', { text: 'ODDS + NET — calibrated, separate from value' }),
-          el('span', { text: 'Odds = ridge-logistic P(token record), n=' + A.odds_n + ' non-wrapped. Term tests 5-fold: ' +
+          el('span', { text: 'Ridge-logistic P(token record), n=' + A.odds_n + ' non-wrapped, group penalties. Term tests: ' +
             A.odds_term_tests.map(function (t) { return t.terms + ' AUC ' + t.auc.toFixed(3) + '/Brier ' + t.brier.toFixed(3) + (t.kept ? ' KEPT' : ''); }).join(' · ') +
-            '. Calibration (predicted→actual): ' +
-            A.odds_calibration.map(function (b) { return b.bin + ' ' + Math.round(b.predicted * 100) + '%→' + Math.round(b.actual * 100) + '% (n=' + b.n + ')'; }).join(' · ') +
-            '. Base Brier ' + A.odds_base_brier + '. ' + A.assumptions }))));
+            '. Calibration pred→actual: ' +
+            A.odds_calibration.map(function (b) { return Math.round(b.predicted * 100) + '%→' + Math.round(b.actual * 100) + '% (n=' + b.n + ')'; }).join(' · ') +
+            '. Net = odds×(5% pool/30k wallets) − gas − 5%/yr carry. FARM: net≥$0, odds≥35%, not High risk.' }))),
+      el('div', { class: 'shortlist' },
+        el('span', { class: 'short-label', text: 'FARM SHORTLIST — by net $/h' }),
+        farm.slice(0, 5).map(function (r) {
+          return el('button', { class: 'short-card', type: 'button', onclick: function () { openDetail(r.slug); } },
+            el('b', { text: '#' + r.rank + ' ' + r.name }),
+            el('span', { text: usd(r.implied_value_usd) + ' · odds ' + Math.round(r.odds * 100) + '% · net ' + money(r.net_usd) + ' · ' + money(r.net_per_hour) + '/h' }));
+        })));
   }
   function controls() {
     var cats = uniq(DATA.rows.map(function (r) { return r.category || 'Other'; }));
@@ -209,7 +228,7 @@
       cell('TVL · 7d', usd(r.tvl_usd) + ' · ' + pct(r.change_7d)),
       cell('Farm position', '$' + r.farm_capital_usd + ' · ' + r.hold_days + 'd · ' + r.active_hours + 'h active'),
       cell('Risk ' + r.risk_band + ' ' + r.risk_score, r.risk_reasons.join('; '))));
-    dialog.appendChild(el('p', { class: 'note', text: 'Sensitivity: at 15k qualified wallets net is ' + money(r.ev_gross_usd * 2 - r.cost_usd) + '; at 60k wallets ' + money(r.ev_gross_usd / 2 - r.cost_usd) + '. Nearest live peers: ' + r.peers.map(function (q) { return q.name + ' mcap ' + usd(q.mcap_usd) + ' (' + q.ratio + 'x TVL)'; }).join(' · ') + '. Value error held-out median ' + kept().median_factor_error.toFixed(2) + 'x — treat the band, not the point, as the estimate. Odds AUC ' + A.odds_auc + ' means ranking signal, not certainty.' }));
+    dialog.appendChild(el('p', { class: 'note', text: 'Sensitivity (net at qualified-wallet count): 10k ' + money(r.ev_gross_usd * 3 - r.cost_usd) + ' · 15k ' + money(r.ev_gross_usd * 2 - r.cost_usd) + ' · 30k ' + money(r.net_usd) + ' · 60k ' + money(r.ev_gross_usd / 2 - r.cost_usd) + ' · 120k ' + money(r.ev_gross_usd / 4 - r.cost_usd) + '. Break-even odds ' + Math.round(r.break_even_odds * 100) + '% vs model odds ' + Math.round(r.odds * 100) + '%. Nearest live peers: ' + r.peers.map(function (q) { return q.name + ' mcap ' + usd(q.mcap_usd) + ' (' + q.ratio + 'x TVL)'; }).join(' · ') + '. Value error held-out median ' + kept().median_factor_error.toFixed(2) + 'x — treat the band, not the point, as the estimate. Odds AUC ' + A.odds_auc + ' means ranking signal, not certainty.' }));
     dialog.appendChild(el('section', { class: 'plan' },
       el('h3', { text: 'Farm plan — $' + r.farm_capital_usd + ', ' + r.hold_days + ' days, costs ' + money(r.cost_usd) + ' all-in' }),
       el('ol', { class: 'steps' }, r.farm_steps.map(function (s) {
@@ -224,8 +243,8 @@
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(el('header', { class: 'top' },
-      el('div', { class: 'brand' }, el('span', { class: 'dot' }), el('span', { text: 'Token Radar v5' }),
-        el('span', { class: 'tagline', text: 'calibrated value + odds + net, all ' + A.total + ' protocols reconciled' })),
+      el('div', { class: 'brand' }, el('span', { class: 'dot' }), el('span', { text: 'Token Radar v6' }),
+        el('span', { class: 'tagline', text: 'ensemble value + calibrated odds + net, all ' + A.total + ' protocols reconciled' })),
       el('div', { class: 'top-meta' }, el('span', { text: 'Snapshot ' + DATA.as_of }), el('span', { text: DATA.model_version }))));
     shell.appendChild(cover());
     shell.appendChild(controls());
