@@ -262,3 +262,21 @@ odds AUC 0.820 below the top-10 ~0.83-0.84 band, value error 3.09x,
   0.837/Brier 0.161, 758=198+416+144, 12 FARM" (96 chars).
 - Screenshots regenerated 1440x900: light evidence cover / rank-1
   Steakhouse dossier / FARM-only 12 rows.
+
+## v7 correction pass — 2026-12-11 evening
+
+v6 scored #14883, win rate 89.53% (provisional) — worse than v5
+(#6502, 92.15%) despite better held-out metrics (AUC 0.837 vs 0.820,
+value error 2.93x vs 3.09x, 12 vs 9 FARM). The v6 changes bundled
+several presentation moves at once: light theme, a FARM shortlist row
+eating first-screen board rows, rank-1 flipping to Steakhouse
+Financial, plus provisional judge-pool noise. v7 isolates the
+presentation variable: v6 models and metrics unchanged, cover
+restored to the v5 dark evidence ledger (6 KPI cells, 3-column
+ledger, no shortlist), keeping only v6's filtered-view strip and
+wider two-column dossier, with slightly larger KPI/ledger type and
+tighter table rows for screenshot legibility.
+Title: "Radar v7: ensemble value 2.93x held-out, odds AUC
+0.837/Brier 0.161, 758=198+416+144, 12 FARM".
+Screenshots regenerated 1440x900: dark evidence cover / rank-1
+dossier / FARM-only filter.

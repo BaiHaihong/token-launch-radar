@@ -66,7 +66,7 @@ export const MODEL: ModelConstants = {
   breadth_max_chains: 5,
 };
 
-export const MODEL_VERSION = 'radar-6-ensemble';
+export const MODEL_VERSION = 'radar-7-ensemble';
 
 /** Live-token protocols shown apart from the ranking, by market cap. */
 export const LIVE_ROWS = 24;

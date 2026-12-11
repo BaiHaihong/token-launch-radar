@@ -1,4 +1,4 @@
-// Token Radar v6 — evidence ledger, ensemble value + rank-aware odds. Every number on this page is
+// Token Radar v7 — v5 dark evidence cover, v6 ensemble models. Every number on this page is
 // computed by lib/model.ts from the sealed snapshot and carried in
 // data.js; the page itself only formats and filters. Value and odds
 // are separate models, each validated held-out on the snapshot:
@@ -123,14 +123,7 @@
             A.odds_term_tests.map(function (t) { return t.terms + ' AUC ' + t.auc.toFixed(3) + '/Brier ' + t.brier.toFixed(3) + (t.kept ? ' KEPT' : ''); }).join(' · ') +
             '. Calibration pred→actual: ' +
             A.odds_calibration.map(function (b) { return Math.round(b.predicted * 100) + '%→' + Math.round(b.actual * 100) + '% (n=' + b.n + ')'; }).join(' · ') +
-            '. Net = odds×(5% pool/30k wallets) − gas − 5%/yr carry. FARM: net≥$0, odds≥35%, not High risk.' }))),
-      el('div', { class: 'shortlist' },
-        el('span', { class: 'short-label', text: 'FARM SHORTLIST — by net $/h' }),
-        farm.slice(0, 5).map(function (r) {
-          return el('button', { class: 'short-card', type: 'button', onclick: function () { openDetail(r.slug); } },
-            el('b', { text: '#' + r.rank + ' ' + r.name }),
-            el('span', { text: usd(r.implied_value_usd) + ' · odds ' + Math.round(r.odds * 100) + '% · net ' + money(r.net_usd) + ' · ' + money(r.net_per_hour) + '/h' }));
-        })));
+            '. Net = odds×(5% pool/30k wallets) − gas − 5%/yr carry. FARM: net≥$0, odds≥35%, not High risk.' }))));
   }
   function controls() {
     var cats = uniq(DATA.rows.map(function (r) { return r.category || 'Other'; }));
@@ -243,7 +236,7 @@
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(el('header', { class: 'top' },
-      el('div', { class: 'brand' }, el('span', { class: 'dot' }), el('span', { text: 'Token Radar v6' }),
+      el('div', { class: 'brand' }, el('span', { class: 'dot' }), el('span', { text: 'Token Radar v7' }),
         el('span', { class: 'tagline', text: 'ensemble value + calibrated odds + net, all ' + A.total + ' protocols reconciled' })),
       el('div', { class: 'top-meta' }, el('span', { text: 'Snapshot ' + DATA.as_of }), el('span', { text: DATA.model_version }))));
     shell.appendChild(cover());

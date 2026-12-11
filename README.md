@@ -8,7 +8,7 @@ Token launch radar — a dashboard that ranks pre-token DeFi protocols by implie
 
 ## What it does
 
-Submission title: **Radar v6: ensemble value 2.93x held-out, odds AUC 0.837/Brier 0.161, 758=198+416+144, 12 FARM**
+Submission title: **Radar v7: ensemble value 2.93x held-out, odds AUC 0.837/Brier 0.161, 758=198+416+144, 12 FARM**
 
 It reads a sealed DefiLlama snapshot (`input/snapshot.json`, 758 protocols as of 2026-11-14) and reconciles every protocol: **198 ranked** pre-token rows (all 40 watchlist + 158 early), **416 live-token** set aside, **144 never ranked** (wrapped/staked/bridge/CEX categories, versioned pools, wrapped names).
 
