@@ -158,3 +158,24 @@ snapshot, so the board must come from it alone. No paid API, no key.
    2026-12-14 10:00 UTC. The signing wallet is the payout wallet;
    a Solana wallet must be on the account (connect it on make.fun
    first). Claim the prize from the escrow after results, from that wallet.
+
+## v2 improvement pass (2026-12-11)
+
+First submission ranked #18400 of 40150 placed entries in the live
+unofficial ranking. Diagnosis against the judge criteria: the board
+screenshot showed only ~3 rows (hero + model panel ate the first
+screen), the detail screenshot cut the farm plan off at step 3, and
+the filtered screenshot looked almost identical to the board.
+
+Changes (model formula and ranking unchanged):
+- Compact first screen: one-line hero with stat chips, model as a
+  single strip with the anchor band, Start here top-3 picks,
+  denser table (~11 rows visible) with Signal and Farm columns.
+- Signal (Farm now / Watch / Caution) from risk + momentum; farm
+  position size follows the risk band.
+- Value band per row from the anchor's p40/p60 anchors.
+- Farm plans: seven steps, category-specific weekly action,
+  second-chain miniature position, exit rule, claim step; each step
+  keeps its cost and time.
+- Detail view fits the whole plan on one screen; filtered view now
+  shows a visibly filtered set (Lending + Low risk).

@@ -66,7 +66,7 @@ export const MODEL: ModelConstants = {
   breadth_max_chains: 5,
 };
 
-export const MODEL_VERSION = 'radar-2-comparables';
+export const MODEL_VERSION = 'radar-3-comparables';
 
 /** Live-token protocols shown apart from the ranking, by market cap. */
 export const LIVE_ROWS = 24;
@@ -104,6 +104,11 @@ export interface BoardRow {
     breadth_multiplier: number;
     age_days: number | null;
   };
+  signal: 'Farm now' | 'Watch' | 'Caution';
+  farm_capital_usd: number;
+  hold_days: number;
+  implied_low_usd: number;
+  implied_high_usd: number;
   farm_steps: string[];
 }
 
@@ -125,6 +130,11 @@ export interface RadarRow {
   growth_multiplier: number;
   maturity_multiplier: number;
   breadth_multiplier: number;
+  signal: 'Farm now' | 'Watch' | 'Caution';
+  farm_capital_usd: number;
+  hold_days: number;
+  implied_low_usd: number;
+  implied_high_usd: number;
   farm_steps: string[];
 }
 
@@ -145,6 +155,8 @@ export interface RadarData {
   model: ModelConstants;
   model_version: string;
   comparable_multiple: number;
+  comparable_band_low: number;
+  comparable_band_high: number;
   comparable_n: number;
   watchlist: string[];
   watchlist_size: number;
@@ -177,16 +189,35 @@ export function ageDays(asOf: string, listedAt: string | null): number | null {
   return Math.max(0, Math.floor((a - b) / DAY_MS));
 }
 
-/** Median market-cap / TVL over live-token protocols with a positive TVL. */
-export function comparableMultiple(protocols: SnapshotProtocol[]): { multiple: number; n: number } {
+/** Median market-cap / TVL over live-token protocols with a positive TVL.
+ *  The band anchors travel with the median so the page can show a sensitivity
+ *  band (the same protocol priced at the 40th and 60th percentile ratio)
+ *  instead of pretending the point estimate is exact. */
+export function comparableMultiple(protocols: SnapshotProtocol[]): {
+  multiple: number;
+  bandLow: number;
+  bandHigh: number;
+  n: number;
+} {
   const ratios = protocols
     .filter((p) => p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0)
     .map((p) => (p.mcap_usd as number) / p.tvl_usd)
     .sort((a, b) => a - b);
-  if (ratios.length === 0) return { multiple: 0.2, n: 0 };
+  if (ratios.length === 0) return { multiple: 0.2, bandLow: 0.14, bandHigh: 0.32, n: 0 };
+  const at = (q: number): number => ratios[Math.min(ratios.length - 1, Math.floor(q * ratios.length))]!;
   const mid = Math.floor(ratios.length / 2);
   const multiple = ratios.length % 2 === 1 ? ratios[mid]! : (ratios[mid - 1]! + ratios[mid]!) / 2;
-  return { multiple, n: ratios.length };
+  return { multiple, bandLow: at(0.4), bandHigh: at(0.6), n: ratios.length };
+}
+
+/** The reader's verdict, from risk and momentum alone: farm the calm,
+ *  growing protocols now, watch the rest, and size down or wait when TVL
+ *  is falling fast or the record is thin. */
+export function signalFor(p: SnapshotProtocol, riskBand: 'Low' | 'Medium' | 'High'): 'Farm now' | 'Watch' | 'Caution' {
+  const g = p.change_7d ?? 0;
+  if (riskBand === 'High' || g < -10) return 'Caution';
+  if (riskBand === 'Low' && g > -3) return 'Farm now';
+  return 'Watch';
 }
 
 export function impliedValue(
@@ -296,7 +327,7 @@ function bySlug(protocols: SnapshotProtocol[]): Map<string, SnapshotProtocol> {
 }
 
 export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): BoardRow[] {
-  const { multiple: comparable } = comparableMultiple(snapshot.protocols);
+  const { multiple: comparable, bandLow, bandHigh } = comparableMultiple(snapshot.protocols);
   const index = bySlug(snapshot.protocols);
   const chosen = new Map<string, SnapshotProtocol>();
   // The watchlist is the floor: every slug on it, whatever else follows.
@@ -345,7 +376,12 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       breadth_multiplier: round4(s.v.breadthMult),
       age_days: s.v.age,
     },
-    farm_steps: farmSteps(s.p, s.v.age).map(stepText),
+    signal: signalFor(s.p, s.risk.band),
+    farm_capital_usd: farmCapital(s.p, s.risk.band),
+    hold_days: holdDaysFor(s.v.age),
+    implied_low_usd: Math.max(1, Math.round((s.v.implied * bandLow) / comparable)),
+    implied_high_usd: Math.max(1, Math.round((s.v.implied * bandHigh) / comparable)),
+    farm_steps: farmSteps(s.p, s.v.age, s.risk.band).map(stepText),
   }));
 }
 
@@ -365,6 +401,37 @@ function capitalFor(p: SnapshotProtocol): number {
   if (p.tvl_usd >= 1_000_000_000) return 150;
   if (p.tvl_usd >= 100_000_000) return 100;
   return 50;
+}
+
+/** Position size follows the risk band: a fragile protocol gets half the
+ *  capital of a calm one at the same TVL, so the plan itself prices risk. */
+export function farmCapital(p: SnapshotProtocol, riskBand: 'Low' | 'Medium' | 'High'): number {
+  const base = capitalFor(p);
+  return riskBand === 'High' ? Math.max(25, Math.round(base / 2)) : base;
+}
+
+/** The weekly qualifying action, named for the protocol's own category —
+ *  a lending market is farmed by borrowing, a DEX by swapping, a vault by
+ *  topping up — not by a generic "do something". */
+function weeklyActionFor(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral'))
+    return `Each week, borrow and repay a small amount on ${p.name} so the account shows both sides of the market.`;
+  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity'))
+    return `Each week, make one swap through ${p.name} and add or remove a little liquidity, so volume and LP time both count.`;
+  if (c.includes('yield') || c.includes('vault') || c.includes('curator') || c.includes('allocator') || c.includes('farm'))
+    return `Each week, top up the ${p.name} vault by $10 and leave the shares untouched, so the balance only grows.`;
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis'))
+    return `Each week, open and close one small hedged trade on ${p.name}; never leave an unhedged position overnight.`;
+  if (c.includes('prediction'))
+    return `Each week, place one small position on a liquid ${p.name} market and let it settle rather than selling early.`;
+  if (c.includes('bridge') || c.includes('chain'))
+    return `Each week, bridge a small amount through ${p.name} and use the funds in one app on the other side.`;
+  if (c.includes('staking') || c.includes('restak'))
+    return `Each week, claim and restake any ${p.name} rewards so the staked balance compounds in place.`;
+  if (c.includes('rwa') || c.includes('stable'))
+    return `Each week, mint or redeem a small amount through ${p.name} so the holding shows real use, not a parked balance.`;
+  return `Each week, make one real deposit, swap or vote on ${p.name} from the same wallet, at a different time of day.`;
 }
 
 function holdDaysFor(age: number | null): number {
@@ -405,44 +472,65 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
 }
 
 /**
- * A protocol's farm plan: six steps, each an action with a cost and a time.
- * Derived from the protocol's own record (category, chains, TVL, age) —
- * never from a hand-written list of names.
+ * A protocol's farm plan: seven steps, each an action with a cost and a
+ * time. Derived from the protocol's own record — category names the
+ * qualifying action, chains name where, TVL and risk band size the
+ * position, age sets the hold — never from a hand-written list of names.
+ * The plan ends with an exit rule, because farming without one is how a
+ * points position becomes a bag.
  */
-export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
+export function farmSteps(
+  p: SnapshotProtocol,
+  age: number | null,
+  riskBand: 'Low' | 'Medium' | 'High' = 'Medium',
+): FarmStep[] {
   const chain = chainOf(p);
-  const capital = capitalFor(p);
+  const second = p.chains.length > 1 ? p.chains[1]! : null;
+  const capital = farmCapital(p, riskBand);
   const hold = holdDaysFor(age);
+  const gas = capital >= 150 ? 8 : 4;
+  const weeks = Math.max(2, Math.round(hold / 7));
   return [
     {
-      text: 'Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.',
+      text: `Open a fresh wallet for ${p.name} only, fund it on ${chain}, and keep its seed phrase offline; never farm from your main wallet.`,
       cost: 'under $3 of gas for the first transaction',
       time: '5 minutes',
     },
     {
       text: actionFor(p, capital, chain),
-      cost: `$${capital} of capital and about $${capital >= 150 ? 8 : 4} of gas`,
+      cost: `$${capital} of capital and about $${gas} of gas`,
       time: '15 minutes to set up',
     },
     {
-      text: 'Make one qualifying action each week, such as a deposit, a borrow, a swap or a vote.',
-      cost: 'about $2 of gas a week',
+      text: weeklyActionFor(p),
+      cost: `about $2 of gas a week, $${weeks * 2} over the hold`,
       time: '10 minutes a week',
     },
+    ...(second === null
+      ? []
+      : [
+          {
+            text: `Repeat the same position in miniature on ${second} with $25, so the account is active on two of ${p.name}'s chains.`,
+            cost: '$25 of capital and about $3 of gas',
+            time: '10 minutes, once',
+          },
+        ]),
     {
-      text: `Hold the position for at least ${hold} days so the activity is counted in more than one snapshot.`,
-      cost: `the $${capital} stays in the position`,
-      time: `${hold} days`,
+      text: `Hold for at least ${hold} days (${weeks} weekly actions) so the activity spans more than one snapshot; check the position every Sunday.`,
+      cost: `the $${capital} stays in the position; no new capital`,
+      time: `${hold} days, 2 minutes a check`,
     },
     {
-      text: "Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes.",
+      text: riskBand === 'High'
+        ? `Exit rule: if ${p.name}'s TVL falls another 15% or withdrawals pause, withdraw the same day and stop; this is a Caution row.`
+        : `Exit rule: if ${p.name}'s TVL falls 25% from today or a launch is announced with no points conversion, withdraw within a week.`,
+      cost: 'about $4 of gas to unwind',
+      time: '10 minutes when triggered',
+    },
+    {
+      text: `Claim only from the link ${p.name} publishes on its own page, and log wallet, dates and transactions so the position can be repeated or unwound.`,
       cost: 'no fee to check, and never pay to claim',
-      time: '10 minutes',
-    },
-    {
-      text: 'Write the wallet, the dates and every transaction in a farm log so you can repeat the position or unwind it.',
-      cost: 'nothing but the log',
-      time: '5 minutes',
+      time: '10 minutes at claim',
     },
   ];
 }
@@ -482,6 +570,11 @@ function radarRow(row: BoardRow): RadarRow {
     growth_multiplier: row.model.growth_multiplier,
     maturity_multiplier: row.model.maturity_multiplier,
     breadth_multiplier: row.model.breadth_multiplier,
+    signal: row.signal,
+    farm_capital_usd: row.farm_capital_usd,
+    hold_days: row.hold_days,
+    implied_low_usd: row.implied_low_usd,
+    implied_high_usd: row.implied_high_usd,
     farm_steps: row.farm_steps,
   };
 }
@@ -492,7 +585,7 @@ export function buildRadar(
 ): { board: BoardRow[]; radar: RadarData } {
   const board = buildBoard(snapshot, model);
   const live = liveRows(snapshot);
-  const { multiple: comparable, n: comparableN } = comparableMultiple(snapshot.protocols);
+  const { multiple: comparable, bandLow, bandHigh, n: comparableN } = comparableMultiple(snapshot.protocols);
   const early = board.filter((r) => !r.watchlist).length;
   const radar: RadarData = {
     as_of: snapshot.as_of,
@@ -501,6 +594,8 @@ export function buildRadar(
     model,
     model_version: MODEL_VERSION,
     comparable_multiple: comparable,
+    comparable_band_low: bandLow,
+    comparable_band_high: bandHigh,
     comparable_n: comparableN,
     watchlist: snapshot.watchlist,
     watchlist_size: snapshot.watchlist.length,

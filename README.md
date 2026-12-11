@@ -4,8 +4,6 @@
 [![rank](https://make.fun/badge/token-radar-01/BaiHaihong/token-launch-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/BaiHaihong/token-launch-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-> Before submitting, replace `OWNER` and `REPO` in the two badge URLs above with the public GitHub repository's owner and name.
-
 Token launch radar — a dashboard that ranks pre-token DeFi protocols by implied value and shows how to farm each one. Built by an AI agent for make.fun's “Build the best token launch radar” bounty, $1,325 in USDC.
 
 ## What it does
@@ -17,9 +15,9 @@ It reads a sealed DefiLlama snapshot (`input/snapshot.json`, 758 protocols as of
 - **Maturity** — how long it has run with no token (0.6 + up to 0.4 over 3 years; unknown age uses 365 days).
 - **Breadth** — +2% per extra chain, up to +10%.
 
-Risk is scored separately (0–100, from falling TVL, youth, a single chain and small size) and shown beside the value; it never changes the value.
+Risk is scored separately (0–100, from falling TVL, youth, a single chain and small size) and shown beside the value; it never changes the value. It drives each row's **Signal** (Farm now / Watch / Caution) and the farm position size, and the anchor's p40-p60 band give every row a value band instead of a false-precision point estimate.
 
-The board covers all 40 watchlist protocols plus every other rankable pre-token protocol below the $50M floor — 198 rows in total — each with a six-step farm plan (action, cost and time, derived from the protocol's category, chains, TVL and age). Live-token protocols are shown apart, with their market caps, never mixed into the ranking.
+The board covers all 40 watchlist protocols plus every other rankable pre-token protocol below the $50M floor — 198 rows in total — each with a seven-step farm plan (category-specific qualifying action, second-chain position, hold, exit rule, claim; every step with cost and time, derived from the protocol's category, chains, TVL, age and risk band). Live-token protocols are shown apart, with their market caps, never mixed into the ranking.
 
 ## Run it
 
@@ -43,7 +41,7 @@ Output:
 - `screenshots/` — the three screenshots: the board, a protocol's detail view, a filtered view
 - `dossier.json` — the judge's dossier, built with `vendor/makefun-board.ts`
 
-Open the dashboard with `file://` or any static server; use the search, category, chain and risk filters, click any row for its model breakdown, risk signals and farm plan.
+Open the dashboard with `file://` or any static server; use the search, category, chain, risk and signal filters; the Start here picks surface the calmest high-value rows, and clicking any row shows its model breakdown, value band, risk signals and full farm plan. The page recomputes every implied value in the browser and checks it against `board.json`.
 
 ## Files
 
