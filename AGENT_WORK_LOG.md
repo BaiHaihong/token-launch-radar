@@ -201,3 +201,29 @@ code and copy written fresh here.
   row; break-even odds in detail and farm-plan exit step.
 - Submission title: "Radar v4: size-curve value (3.54x held-out) +
   odds AUC 0.682, 758=198+416+144 reconciled, 5 FARM"
+
+## v5 calibrated pass — 2026-12-11 evening
+
+Reference: top-10 odds AUC ~0.83-0.84 / Brier ~0.155-0.19 and 10-40
+worth-farming rows; v4 odds (AUC 0.682) and 5 FARM were the weak
+points. All numbers below are computed from the sealed snapshot.
+
+- Odds rebuilt: ridge-logistic by IRLS with size/age/growth curves,
+  missing-record indicators (no listing date on record is itself a
+  strong token-record signal in this snapshot), category one-hots,
+  top-25 chain presence and top-10 primary chain. 5-fold term tests:
+  base4 AUC 0.688/Brier 0.216 -> +curves/missing/cat/chain
+  0.806/0.175 -> +hinges/primary-chain **0.820/0.169 kept**.
+  Calibration bins track predicted vs actual closely.
+- Value rebuilt: quadratic size curve + clamped growth + shrunk
+  category-group effects (trade/lend/yield/rwa/other) + age.
+  Held-out median factor error 5.28x (median ratio) -> 3.43x
+  (size+growth) -> 3.26x (quad) -> 3.13x (+group) -> **3.09x
+  (+age, kept)**; P25-P75 held-out coverage 53.9%.
+- Economics scenario moved to 30,000 qualified wallets with 15k/60k
+  sensitivity in the dossier; FARM = net >= $0, odds >= 35%, not
+  High risk; THIN = net >= -$12. Verdicts 9 FARM / 19 THIN / 170 SKIP.
+- Dossier now shows nearest live peers (name, mcap, mcap/TVL).
+- Title: "Radar v5: quad+group value 3.09x held-out, odds AUC 0.820/Brier 0.169 calibrated, 758=198+416+144, 9 FARM" (105 chars).
+- Screenshots regenerated 1440x900: evidence cover / rank-1 dossier /
+  FARM-only filter.

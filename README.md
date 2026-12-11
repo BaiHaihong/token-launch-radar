@@ -8,13 +8,13 @@ Token launch radar — a dashboard that ranks pre-token DeFi protocols by implie
 
 ## What it does
 
-Submission title: **Radar v4: size-curve value (3.54x held-out) + odds AUC 0.682, 758=198+416+144 reconciled, 5 FARM**
+Submission title: **Radar v5: quad+group value 3.09x held-out, odds AUC 0.820/Brier 0.169 calibrated, 758=198+416+144, 9 FARM**
 
 It reads a sealed DefiLlama snapshot (`input/snapshot.json`, 758 protocols as of 2026-11-14) and reconciles every protocol: **198 ranked** pre-token rows (all 40 watchlist + 158 early), **416 live-token** set aside, **144 never ranked** (wrapped/staked/bridge/CEX categories, versioned pools, wrapped names).
 
-- **Value (audited)** — ridge regression `log10(value) = 7.157 + 0.513·(log10 TVL − 8) − 0.467·clamped 7d growth`, fit on the 128 live-token peers with a market cap. Deterministic 5-fold held-out tests: median mcap/TVL 5.28x median factor error, size curve 3.73x, size+growth **3.54x (kept)**; age (3.89x) and chains (3.86x) worsened held-out error and were dropped. Residual P25–P75 factors 0.33x–4.28x give each row its value band and rank range; interval coverage 49.2%.
-- **Odds (separate)** — logistic P(token record | size, age, chains, growth) on 525 non-wrapped protocols, 5-fold Brier 0.2195 vs base-rate 0.2415, AUC 0.682. A launch-propensity proxy, not a promise.
-- **Net + verdict** — scenario economics: 5% farmer pool split over 50,000 qualified wallets, minus gas and 5%/yr carry, shown as net $ and net $/active-hour with break-even odds and wallet-count sensitivity. Verdicts: **5 FARM, 6 THIN, 187 SKIP**.
+- **Value (audited)** — ridge regression `log10(value) = 7.098 + 0.525·sz + 0.002·sz² − 1.234·clamped 7d growth − 0.094·age + group` (sz = log10 TVL − 8; group trade +0.331, lend −0.135, yield −0.281, rwa +0.035, other +0.050, shrunk), fit on the 128 live-token peers with a market cap. Deterministic 5-fold held-out tests: median mcap/TVL 5.28x median factor error, size 3.68x, size+growth 3.43x, quad 3.26x, quad+group 3.13x, quad+group+age **3.09x (kept)**. Residual P25–P75 factors 0.36x–3.78x give each row its value band and rank range; held-out interval coverage 53.9%.
+- **Odds (separate, calibrated)** — ridge-logistic (IRLS) P(token record) with size/age/growth curves, missing-record indicators, category and chain features on 525 non-wrapped protocols. 5-fold term tests: base 4 features AUC 0.688/Brier 0.216, +curves/missing/cat/chain 0.806/0.175, +hinges/primary-chain **AUC 0.820, Brier 0.169 (kept)** vs base-rate Brier 0.2415. Calibration bins predicted→actual: 12%→17%, 30%→25%, 49%→48%, 71%→72%, 90%→92%. A launch-propensity proxy, not a promise.
+- **Net + verdict** — scenario economics: 5% farmer pool split over 30,000 qualified wallets, minus gas and 5%/yr carry, shown as net $ and net $/active-hour with break-even odds and 15k/60k wallet-count sensitivity. FARM = net ≥ $0, odds ≥ 35%, not High risk; THIN = net ≥ −$12. Verdicts: **9 FARM, 19 THIN, 170 SKIP**.
 
 Each row carries a seven-step farm plan (category-specific qualifying action, second-chain position, hold, exit rule with break-even odds, claim; every step with cost and time). Risk is scored separately and sizes the position.
 
@@ -40,7 +40,7 @@ Output:
 - `screenshots/` — the three screenshots: the board, a protocol's detail view, a filtered view
 - `dossier.json` — the judge's dossier, built with `vendor/makefun-board.ts`
 
-Open the dashboard with `file://` or any static server; use the search, verdict and category filters; clicking any row shows its dossier: value band, odds vs break-even, net sensitivity and the full farm plan.
+Open the dashboard with `file://` or any static server; use the search, verdict and category filters; clicking any row shows its dossier: value band, odds vs break-even, nearest live peers, net sensitivity and the full farm plan.
 
 ## Files
 

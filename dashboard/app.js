@@ -1,14 +1,16 @@
-// Token Radar v4 — evidence ledger. Every number on this page is
+// Token Radar v5 — evidence ledger, calibrated. Every number on this page is
 // computed by lib/model.ts from the sealed snapshot and carried in
 // data.js; the page itself only formats and filters. Value and odds
 // are separate models, each validated held-out on the snapshot:
-//   value = ridge log10(mcap) ~ size curve log10(TVL) + clamped 7d
-//     growth, fit on live-token peers; age/chains were tested and
-//     dropped because they worsened held-out error (see term tests).
-//   odds  = logistic P(token record | size, age, chains, growth) on
-//     the non-wrapped pool — a launch-propensity proxy, cross-validated
-//     (Brier/AUC shown against the base rate), never a promise.
-//   net   = odds x (5% farmer pool / 50k qualified wallets) - gas -
+//   value = ridge log10(mcap) ~ quadratic size curve in log10(TVL) +
+//     clamped 7d growth + shrunk category-group effects + age, fit on
+//     live-token peers; every term kept only if it improved 5-fold
+//     held-out error (see term tests on the cover).
+//   odds  = ridge-logistic P(token record) with size/age/growth curves,
+//     missing-record indicators, category and chain features on the
+//     non-wrapped pool — a launch-propensity proxy, cross-validated
+//     (Brier/AUC/calibration shown against the base rate), no promise.
+//   net   = odds x (5% farmer pool / 30k qualified wallets) - gas -
 //     5%/yr carry; verdict FARM/THIN/SKIP follows net and odds.
 // The cover reconciles all 758 snapshot protocols: ranked + live-token
 // set aside + never ranked (wrapped/staked/bridge/CEX/versioned).
@@ -90,7 +92,7 @@
         kpi('snapshot reconciled', A.ranked + ' + ' + A.live_token + ' + ' + A.never_ranked + ' = ' + A.total, 'ranked + live-token + never ranked'),
         kpi('watchlist covered', DATA.watchlist_size + ' / ' + DATA.watchlist_size, 'every watchlist slug ranked'),
         kpi('value peers', String(A.peers_n), 'live-token protocols with mcap'),
-        kpi('held-out value error', k.median_factor_error.toFixed(2) + 'x median', '5-fold, size+growth; P25-P75 cover ' + Math.round(k.coverage50 * 100) + '%'),
+        kpi('held-out value error', k.median_factor_error.toFixed(2) + 'x median', '5-fold quad+group+age; P25-P75 cover ' + Math.round(k.coverage50 * 100) + '%'),
         kpi('odds AUC / Brier', A.odds_auc.toFixed(3) + ' / ' + A.odds_brier.toFixed(3), 'base rate ' + A.odds_base_rate + ', base Brier ' + A.odds_base_brier.toFixed(3)),
         kpi('verdicts', A.verdict_counts.FARM + ' FARM · ' + A.verdict_counts.THIN + ' THIN', A.verdict_counts.SKIP + ' SKIP of ' + A.ranked + ' ranked')),
       el('div', { class: 'ledger' },
@@ -98,13 +100,18 @@
           el('b', { text: 'NEVER RANKED — ' + A.never_ranked }),
           el('span', { text: A.never_reasons.map(function (r) { return r.reason + ' ' + r.n; }).join(' · ') + '. Wrapped/staked/bridged products of a traded token are not launches waiting to happen.' })),
         el('div', { class: 'ledger-box' },
-          el('b', { text: 'VALUE MODEL — size curve + growth, terms tested held-out' }),
-          el('span', { text: 'log10(value) = ' + A.value_coef.intercept + ' + ' + A.value_coef.size + '·(log10 TVL − 8) ' + (A.value_coef.growth < 0 ? '− ' : '+ ') + Math.abs(A.value_coef.growth) + '·clamped 7d growth. ' +
+          el('b', { text: 'VALUE MODEL — quad size curve + group + age, terms tested held-out' }),
+          el('span', { text: 'log10(value) = ' + A.value_coef.intercept + ' + ' + A.value_coef.size + '·sz ' + (A.value_coef.quad < 0 ? '− ' : '+ ') + Math.abs(A.value_coef.quad) + '·sz² − ' + Math.abs(A.value_coef.growth) + '·clamped 7d growth ' + (A.value_coef.age < 0 ? '− ' : '+ ') + Math.abs(A.value_coef.age) + '·age + group (' +
+            A.value_coef.groups.map(function (g) { return g.group + ' ' + (g.coef >= 0 ? '+' : '') + g.coef; }).join(', ') + '), sz = log10 TVL − 8. ' +
             A.term_tests.map(function (t) { return t.terms + ' ' + t.median_factor_error.toFixed(2) + 'x' + (t.kept ? ' KEPT' : ' dropped'); }).join(' · ') +
             '. Residual P25–P75 factors ' + A.resid_p25_factor + 'x–' + A.resid_p75_factor + 'x give each row its band and rank range. Error is real: a point value is a scenario, the band is the honest part.' })),
         el('div', { class: 'ledger-box' },
-          el('b', { text: 'ODDS + NET — separate from value' }),
-          el('span', { text: 'Odds = logistic P(token record | size, age, chains, growth), n=' + A.odds_n + ' non-wrapped, 5-fold Brier ' + A.odds_brier + ' vs base ' + A.odds_base_brier + ', AUC ' + A.odds_auc + '. ' + A.assumptions }))));
+          el('b', { text: 'ODDS + NET — calibrated, separate from value' }),
+          el('span', { text: 'Odds = ridge-logistic P(token record), n=' + A.odds_n + ' non-wrapped. Term tests 5-fold: ' +
+            A.odds_term_tests.map(function (t) { return t.terms + ' AUC ' + t.auc.toFixed(3) + '/Brier ' + t.brier.toFixed(3) + (t.kept ? ' KEPT' : ''); }).join(' · ') +
+            '. Calibration (predicted→actual): ' +
+            A.odds_calibration.map(function (b) { return b.bin + ' ' + Math.round(b.predicted * 100) + '%→' + Math.round(b.actual * 100) + '% (n=' + b.n + ')'; }).join(' · ') +
+            '. Base Brier ' + A.odds_base_brier + '. ' + A.assumptions }))));
   }
   function controls() {
     var cats = uniq(DATA.rows.map(function (r) { return r.category || 'Other'; }));
@@ -202,7 +209,7 @@
       cell('TVL · 7d', usd(r.tvl_usd) + ' · ' + pct(r.change_7d)),
       cell('Farm position', '$' + r.farm_capital_usd + ' · ' + r.hold_days + 'd · ' + r.active_hours + 'h active'),
       cell('Risk ' + r.risk_band + ' ' + r.risk_score, r.risk_reasons.join('; '))));
-    dialog.appendChild(el('p', { class: 'note', text: 'Sensitivity: at 25k qualified wallets net is ' + money(r.ev_gross_usd * 2 - r.cost_usd) + '; at 100k wallets ' + money(r.ev_gross_usd / 2 - r.cost_usd) + '. Value error held-out median ' + kept().median_factor_error.toFixed(2) + 'x — treat the band, not the point, as the estimate. Odds AUC ' + A.odds_auc + ' means ranking signal, not certainty.' }));
+    dialog.appendChild(el('p', { class: 'note', text: 'Sensitivity: at 15k qualified wallets net is ' + money(r.ev_gross_usd * 2 - r.cost_usd) + '; at 60k wallets ' + money(r.ev_gross_usd / 2 - r.cost_usd) + '. Nearest live peers: ' + r.peers.map(function (q) { return q.name + ' mcap ' + usd(q.mcap_usd) + ' (' + q.ratio + 'x TVL)'; }).join(' · ') + '. Value error held-out median ' + kept().median_factor_error.toFixed(2) + 'x — treat the band, not the point, as the estimate. Odds AUC ' + A.odds_auc + ' means ranking signal, not certainty.' }));
     dialog.appendChild(el('section', { class: 'plan' },
       el('h3', { text: 'Farm plan — $' + r.farm_capital_usd + ', ' + r.hold_days + ' days, costs ' + money(r.cost_usd) + ' all-in' }),
       el('ol', { class: 'steps' }, r.farm_steps.map(function (s) {
@@ -217,8 +224,8 @@
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(el('header', { class: 'top' },
-      el('div', { class: 'brand' }, el('span', { class: 'dot' }), el('span', { text: 'Token Radar v4' }),
-        el('span', { class: 'tagline', text: 'audited value + odds + net, all ' + A.total + ' protocols reconciled' })),
+      el('div', { class: 'brand' }, el('span', { class: 'dot' }), el('span', { text: 'Token Radar v5' }),
+        el('span', { class: 'tagline', text: 'calibrated value + odds + net, all ' + A.total + ' protocols reconciled' })),
       el('div', { class: 'top-meta' }, el('span', { text: 'Snapshot ' + DATA.as_of }), el('span', { text: DATA.model_version }))));
     shell.appendChild(cover());
     shell.appendChild(controls());
