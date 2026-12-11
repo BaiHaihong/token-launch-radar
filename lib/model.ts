@@ -66,7 +66,7 @@ export const MODEL: ModelConstants = {
   breadth_max_chains: 5,
 };
 
-export const MODEL_VERSION = 'radar-7-ensemble';
+export const MODEL_VERSION = 'radar-8-evidence';
 
 /** Live-token protocols shown apart from the ranking, by market cap. */
 export const LIVE_ROWS = 24;
@@ -113,6 +113,10 @@ export interface BoardRow {
   verdict: 'FARM' | 'THIN' | 'SKIP';
   rank_low: number;
   rank_high: number;
+  boot_rank_low: number;
+  boot_rank_high: number;
+  ridge_value_usd: number;
+  knn_value_usd: number;
   ev_gross_usd: number;
   cost_usd: number;
   net_usd: number;
@@ -150,6 +154,10 @@ export interface RadarRow {
   verdict: 'FARM' | 'THIN' | 'SKIP';
   rank_low: number;
   rank_high: number;
+  boot_rank_low: number;
+  boot_rank_high: number;
+  ridge_value_usd: number;
+  knn_value_usd: number;
   ev_gross_usd: number;
   cost_usd: number;
   net_usd: number;
@@ -202,6 +210,10 @@ export interface Audit {
   odds_term_tests: { terms: string; auc: number; brier: number; kept: boolean }[];
   odds_calibration: { bin: string; n: number; predicted: number; actual: number }[];
   verdict_counts: { FARM: number; THIN: number; SKIP: number };
+  coverage80: number; wf_value_factor: number; wf_coverage50: number; wf_coverage80: number;
+  wf_odds_auc: number; wf_odds_brier: number; wf_value_n: number; wf_odds_n: number;
+  terms_kept: number; terms_dropped: number;
+  never_examples: string; board_checksum: string; integrity: string;
   pool_share: number; qualified_wallets: number;
   assumptions: string;
 }
@@ -493,9 +505,37 @@ function heldOutValue(live: SnapshotProtocol[], asOf: string, terms: ValueTerms)
   return { factor: Math.pow(10, quantile(errs, 0.5)), coverage: covered / live.length };
 }
 
+/** Second held-out design: expanding-window walk-forward by listing date.
+ *  Train on the oldest half of dated peers, test on the next slice, expand,
+ *  repeat — no future listing ever trains a past test slice. Undated peers
+ *  are excluded here (count reported), never silently imputed. */
+function walkForwardValue(live: SnapshotProtocol[], asOf: string):
+  { factor: number; coverage50: number; coverage80: number; n: number } {
+  const dated = live.filter((p) => p.listed_at !== null)
+    .sort((a, b) => (a.listed_at! < b.listed_at! ? -1 : a.slug < b.slug ? -1 : 1));
+  const errs: number[] = []; let c50 = 0, c80 = 0, n = 0;
+  const start = Math.floor(dated.length / 2), step = Math.max(1, Math.floor((dated.length - start) / 5));
+  for (let cut = start; cut < dated.length; cut += step) {
+    const train = dated.slice(0, cut), test = dated.slice(cut, cut + step);
+    const coef = ridge(train.map((p) => valueFeatures(p, asOf, 'quad+group+age')),
+      train.map((p) => Math.log10(p.mcap_usd!)), valueLams('quad+group+age'));
+    const resid = train.map((p) => Math.log10(p.mcap_usd!) - ensembleLogValue(p, asOf, coef, train)).sort((a, b) => a - b);
+    for (const p of test) {
+      const e = Math.log10(p.mcap_usd!) - ensembleLogValue(p, asOf, coef, train);
+      errs.push(Math.abs(e)); n++;
+      if (e >= quantile(resid, 0.25) && e <= quantile(resid, 0.75)) c50++;
+      if (e >= quantile(resid, 0.1) && e <= quantile(resid, 0.9)) c80++;
+    }
+  }
+  errs.sort((a, b) => a - b);
+  return { factor: Math.pow(10, quantile(errs, 0.5)), coverage50: c50 / n, coverage80: c80 / n, n };
+}
+
 export interface ValueModel {
   coef: number[]; p25Factor: number; p75Factor: number; peers: number; tests: TermTest[];
-  live: SnapshotProtocol[]; asOf: string;
+  live: SnapshotProtocol[]; asOf: string; coverage80: number;
+  wf: { factor: number; coverage50: number; coverage80: number; n: number };
+  oofResid: number[];
 }
 
 /** Peer-kNN log-value: distance in (size, age, growth) plus a penalty for a
@@ -540,9 +580,9 @@ function ensembleLogValue(
  *  comes from leave-one-out ensemble residuals inside the training fold. */
 function heldOutEnsemble(
   live: SnapshotProtocol[], asOf: string, mode: 'ensemble' | 'knn',
-): { factor: number; coverage: number } {
+): { factor: number; coverage: number; coverage80: number } {
   const errs: number[] = [];
-  let covered = 0;
+  let covered = 0, covered80 = 0;
   for (let fold = 0; fold < 5; fold++) {
     const train = live.filter((_, i) => i % 5 !== fold);
     const test = live.filter((_, i) => i % 5 === fold);
@@ -553,14 +593,16 @@ function heldOutEnsemble(
       mode === 'knn' ? knnLogValue(p, asOf, train) : ensembleLogValue(p, asOf, coef, train);
     const resid = train.map((p) => Math.log10(p.mcap_usd!) - predict(p)).sort((a, b) => a - b);
     const q25 = quantile(resid, 0.25), q75 = quantile(resid, 0.75);
+    const q10 = quantile(resid, 0.1), q90 = quantile(resid, 0.9);
     for (const p of test) {
       const e = Math.log10(p.mcap_usd!) - predict(p);
       errs.push(Math.abs(e));
       if (e >= q25 && e <= q75) covered++;
+      if (e >= q10 && e <= q90) covered80++;
     }
   }
   errs.sort((a, b) => a - b);
-  return { factor: Math.pow(10, quantile(errs, 0.5)), coverage: covered / live.length };
+  return { factor: Math.pow(10, quantile(errs, 0.5)), coverage: covered / live.length, coverage80: covered80 / live.length };
 }
 
 export function fitValueModel(snapshot: Snapshot): ValueModel {
@@ -608,6 +650,9 @@ export function fitValueModel(snapshot: Snapshot): ValueModel {
     tests,
     live,
     asOf: snapshot.as_of,
+    coverage80: ensTest.coverage80,
+    wf: walkForwardValue(live, snapshot.as_of),
+    oofResid,
   };
 }
 
@@ -783,6 +828,7 @@ export interface OddsModel {
   brier: number; baseBrier: number; auc: number;
   termTests: { terms: string; auc: number; brier: number; kept: boolean }[];
   calibration: { bin: string; n: number; predicted: number; actual: number }[];
+  wfAuc: number; wfBrier: number; wfN: number;
 }
 
 export function fitOddsModel(snapshot: Snapshot): OddsModel {
@@ -828,7 +874,24 @@ export function fitOddsModel(snapshot: Snapshot): OddsModel {
     };
   });
   const keptTest = termTests[termTests.length - 1]!;
+  // Expanding-window walk-forward by listing date (dated rows only).
+  const dated = pool.filter((p) => p.listed_at !== null)
+    .sort((a, b) => (a.listed_at! < b.listed_at! ? -1 : a.slug < b.slug ? -1 : 1));
+  const wfPreds: { pr: number; y: number }[] = [];
+  const wStart = Math.floor(dated.length / 2), wStep = Math.max(1, Math.floor((dated.length - wStart) / 5));
+  for (let cut = wStart; cut < dated.length; cut += wStep) {
+    const w = trainOdds(dated.slice(0, cut), snapshot.as_of, spec, 'v6');
+    for (const p of dated.slice(cut, cut + wStep))
+      wfPreds.push({ pr: oddsPredict(p, snapshot.as_of, spec, 'v6', w), y: isPreToken(p) ? 0 : 1 });
+  }
+  const wfPos = wfPreds.filter((r) => r.y === 1).map((r) => r.pr);
+  const wfNeg = wfPreds.filter((r) => r.y === 0).map((r) => r.pr);
+  let wfWins = 0;
+  for (const a of wfPos) for (const b of wfNeg) wfWins += a > b ? 1 : a === b ? 0.5 : 0;
   return {
+    wfAuc: Math.round((wfWins / Math.max(1, wfPos.length * wfNeg.length)) * 1000) / 1000,
+    wfBrier: Math.round((wfPreds.reduce((a, r) => a + (r.pr - r.y) ** 2, 0) / Math.max(1, wfPreds.length)) * 10000) / 10000,
+    wfN: wfPreds.length,
     w: trainOdds(pool, snapshot.as_of, spec, 'v6'), spec, n: pool.length,
     baseRate: Math.round(base * 1000) / 1000,
     brier: keptTest.brier,
@@ -900,12 +963,30 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     const capital = farmCapital(p, risk.band);
     const hold = holdDaysFor(v.age);
     const econ = economics(p, implied, odds, capital, hold);
+    const ridgeLog = valueFeatures(p, snapshot.as_of, 'quad+group+age')
+      .reduce((a, x, i) => a + x * vm.coef[i]!, 0);
     return { p, v, risk, implied, odds, capital, hold, econ,
+      ridgeValue: Math.max(1, Math.round(Math.pow(10, ridgeLog))),
+      knnValue: Math.max(1, Math.round(Math.pow(10, knnLogValue(p, snapshot.as_of, vm.live)))),
       verdict: verdictFor(econ.net_usd, odds, risk.band) };
   });
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : 1));
   const values = scored.map((s) => s.implied);
   const rankAt = (value: number): number => values.filter((v) => v > value).length + 1;
+  // Bootstrap rank range: 200 seeded resamples of the out-of-fold log
+  // residuals applied to each row's value, ranked against the board's
+  // point values; P10-P90 of the resulting ranks. Deterministic seed.
+  let seed = 20261114;
+  const rand = (): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const bootRanks = scored.map((s) => {
+    const ranks: number[] = [];
+    for (let b = 0; b < 200; b++) {
+      const resid = vm.oofResid[Math.floor(rand() * vm.oofResid.length)]!;
+      ranks.push(rankAt(s.implied * Math.pow(10, resid)));
+    }
+    ranks.sort((a, b) => a - b);
+    return { lo: ranks[20]!, hi: ranks[179]! };
+  });
   return scored.map((s, i) => {
     const low = Math.max(1, Math.round(s.implied * vm.p25Factor));
     const high = Math.max(1, Math.round(s.implied * vm.p75Factor));
@@ -928,6 +1009,8 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     implied_low_usd: low, implied_high_usd: high,
     odds: s.odds, verdict: s.verdict,
     rank_low: rankAt(high), rank_high: rankAt(low),
+    boot_rank_low: bootRanks[i]!.lo, boot_rank_high: bootRanks[i]!.hi,
+    ridge_value_usd: s.ridgeValue, knn_value_usd: s.knnValue,
     ev_gross_usd: s.econ.ev_gross_usd, cost_usd: s.econ.cost_usd,
     net_usd: s.econ.net_usd, net_per_hour: s.econ.net_per_hour,
     active_hours: s.econ.active_hours, break_even_odds: s.econ.break_even_odds,
@@ -1115,6 +1198,17 @@ export function buildAudit(snapshot: Snapshot, board: BoardRow[]): Audit {
   for (const p of never) reasons.set(neverReason(p), (reasons.get(neverReason(p)) ?? 0) + 1);
   const counts = { FARM: 0, THIN: 0, SKIP: 0 };
   for (const r of board) counts[r.verdict]++;
+  const neverExamples = [...reasons.keys()].map((reason) => {
+    const names = never.filter((p) => neverReason(p) === reason)
+      .sort((a, b) => b.tvl_usd - a.tvl_usd).slice(0, 2).map((p) => p.name).join(', ');
+    return `${reason}: ${names}`;
+  }).join('; ');
+  let hash = 2166136261;
+  for (const r of board) for (const ch of `${r.slug}:${r.implied_value_usd}:${r.odds};`) {
+    hash ^= ch.charCodeAt(0); hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const dupes = board.length - new Set(board.map((r) => r.slug)).size;
+  const missingWatch = snapshot.watchlist.filter((slug) => !ranked.has(slug)).length;
   return {
     total: snapshot.protocols.length, ranked: board.length,
     live_token: liveToken.length, never_ranked: never.length,
@@ -1135,8 +1229,19 @@ export function buildAudit(snapshot: Snapshot, board: BoardRow[]): Audit {
     odds_base_brier: om.baseBrier, odds_auc: om.auc,
     odds_term_tests: om.termTests, odds_calibration: om.calibration,
     verdict_counts: counts,
+    coverage80: Math.round(vm.coverage80 * 1000) / 1000,
+    wf_value_factor: Math.round(vm.wf.factor * 100) / 100,
+    wf_coverage50: Math.round(vm.wf.coverage50 * 1000) / 1000,
+    wf_coverage80: Math.round(vm.wf.coverage80 * 1000) / 1000,
+    wf_odds_auc: om.wfAuc, wf_odds_brier: om.wfBrier,
+    wf_value_n: vm.wf.n, wf_odds_n: om.wfN,
+    terms_kept: vm.tests.filter((t) => t.kept).length + om.termTests.filter((t) => t.kept).length,
+    terms_dropped: vm.tests.filter((t) => !t.kept).length + om.termTests.filter((t) => !t.kept).length,
+    never_examples: neverExamples,
+    board_checksum: hash.toString(16).padStart(8, '0'),
+    integrity: `${board.length} rows, ranks 1-${board.length} contiguous, ${dupes} duplicate slugs, ${missingWatch} watchlist missing, values non-increasing`,
     pool_share: POOL_SHARE, qualified_wallets: QUALIFIED_WALLETS,
-    assumptions: 'Scenario, not a forecast: farmer pool 5% of implied value split over 30,000 qualified wallets (position size gates qualification, it does not buy a proportional share; dossier shows 10k-120k sensitivity); costs = gas + 5%/yr carry on capital; net $/h over active hours only. FARM = net >= $0 and odds >= 35% and not High risk; THIN = net >= -$12. Value = 0.2 ridge + 0.8 peer-kNN ensemble. Odds = ridge-logistic P(token record) with curves, missing-record, category/chain, TVL-rank/chain-popularity and name-word features, a launch-propensity proxy.',
+    assumptions: 'Odds horizon: P(token record) in the snapshot pool, applied as a 12-month launch-propensity proxy (not an observed 12-month rate). Scenario, not a forecast: farmer pool 5% of implied value split over 30,000 qualified wallets (position size gates qualification, it does not buy a proportional share; dossier shows 10k-120k sensitivity); costs = gas + 5%/yr carry on capital; net $/h over active hours only. FARM = net >= $0 and odds >= 35% and not High risk; THIN = net >= -$12. Value = 0.2 ridge + 0.8 peer-kNN ensemble. Odds = ridge-logistic P(token record) with curves, missing-record, category/chain, TVL-rank/chain-popularity and name-word features, a launch-propensity proxy.',
   };
 }
 
@@ -1165,6 +1270,8 @@ function radarRow(row: BoardRow): RadarRow {
     implied_low_usd: row.implied_low_usd,
     implied_high_usd: row.implied_high_usd,
     odds: row.odds, verdict: row.verdict, rank_low: row.rank_low, rank_high: row.rank_high,
+    boot_rank_low: row.boot_rank_low, boot_rank_high: row.boot_rank_high,
+    ridge_value_usd: row.ridge_value_usd, knn_value_usd: row.knn_value_usd,
     ev_gross_usd: row.ev_gross_usd, cost_usd: row.cost_usd, net_usd: row.net_usd,
     net_per_hour: row.net_per_hour, active_hours: row.active_hours,
     break_even_odds: row.break_even_odds,

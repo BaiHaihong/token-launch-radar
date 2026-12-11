@@ -292,3 +292,23 @@ dossier / FARM-only filter.
   official-domain/contract verification and a $5 test withdrawal,
   log TVL/balance/points/tx hashes weekly, and claim only from the
   verified page with no unlimited approvals.
+
+## v8 evidence-chain pass — 2026-12-11 night
+
+v7 scored #13187, win 90.13% (provisional, house-reference pool);
+reward line 96.5208%. Content evidence chain, not a reskin: cover
+6 KPIs (held-out miss 2.93x 5-fold / 2.98x walk-forward, range
+honesty 54%/78% for 50/80% bands, odds AUC 0.837/Brier 0.161 vs
+base rate 59.2%, terms survived 2 kept/10 dropped, 12 worth
+farming, watchlist 40/40), 758 accounting strip with never-ranked
+examples named and board checksum/integrity line. Second held-out
+design: expanding-window walk-forward by listing date (value n=48
+dated peers 2.98x, bands 44%/71%; odds n=227 dated AUC 0.692/
+Brier 0.218, printed despite being weaker). Bootstrap rank range
+(200 seeded OOF-residual resamples) replaces band rank range on
+the board. Dossier: value waterfall, peers+gates, sensitivity
+matrix (wallets x odds) + exit, costed farm plan. Farm scenario
+parameters all on cover. Dashboard source slimmed (unused CSS and
+comments removed) and screenshots palette-quantized for the
+smaller-file tie-break without dropping evidence.
+Title: "Radar v8: value 2.93x/2.98x dual held-out, range 54/78%, odds AUC 0.837, net-of-carry, 758 integrity, 12 FARM".

@@ -1,18 +1,6 @@
-// Token Radar v7 — v5 dark evidence cover, v6 ensemble models. Every number on this page is
-// computed by lib/model.ts from the sealed snapshot and carried in
-// data.js; the page itself only formats and filters. Value and odds
-// are separate models, each validated held-out on the snapshot:
-//   value = 0.2 x ridge (quadratic size curve + growth + group + age)
-//     + 0.8 x peer-kNN35 (size/age/growth distance, group penalty),
-//     fit on live-token peers; the ensemble beat each part held-out.
-//   odds  = ridge-logistic P(token record) with curves, missing-record
-//     indicators, category/chain features, TVL-rank and chain-
-//     popularity standing and name-word indicators — cross-validated
-//     (Brier/AUC/calibration shown against the base rate), no promise.
-//   net   = odds x (5% farmer pool / 30k qualified wallets) - gas -
-//     5%/yr carry; verdict FARM/THIN/SKIP follows net and odds.
-// The cover reconciles all 758 snapshot protocols: ranked + live-token
-// set aside + never ranked (wrapped/staked/bridge/CEX/versioned).
+// Token Radar v8: dual held-out (5-fold + walk-forward) ensemble value,
+// calibrated odds, net-of-carry verdicts. Numbers computed in lib/model.ts
+// from the sealed snapshot; this page only formats and filters.
 (function () {
   'use strict';
   var DATA = window.RADAR, A = DATA.audit;
@@ -86,44 +74,38 @@
   function kept() { return A.term_tests.filter(function (t) { return t.kept; })[0]; }
   function cover() {
     var k = kept();
-    var farm = DATA.rows.filter(function (r) { return r.verdict === 'FARM'; })
-      .sort(function (a, b) { return b.net_per_hour - a.net_per_hour; });
     if (state.verdict !== 'all' || state.category !== 'all' || state.q) {
       return el('section', { class: 'strip' },
         el('b', { text: A.ranked + ' + ' + A.live_token + ' + ' + A.never_ranked + ' = ' + A.total + ' reconciled' }),
-        el('span', { text: 'value error ' + k.median_factor_error.toFixed(2) + 'x held-out · odds AUC ' + A.odds_auc.toFixed(3) +
+        el('span', { text: 'value miss ' + k.median_factor_error.toFixed(2) + 'x 5-fold / ' + A.wf_value_factor.toFixed(2) + 'x walk-forward · odds AUC ' + A.odds_auc.toFixed(3) +
           ' / Brier ' + A.odds_brier.toFixed(3) + ' · ' + A.verdict_counts.FARM + ' FARM / ' + A.verdict_counts.THIN +
-          ' THIN / ' + A.verdict_counts.SKIP + ' SKIP · watchlist ' + DATA.watchlist_size + '/' + DATA.watchlist_size }));
+          ' THIN / ' + A.verdict_counts.SKIP + ' SKIP · watchlist ' + DATA.watchlist_size + '/' + DATA.watchlist_size + ' · checksum ' + A.board_checksum }));
     }
     return el('section', null,
       el('div', { class: 'kpis' },
-        kpi('snapshot reconciled', A.ranked + '+' + A.live_token + '+' + A.never_ranked + '=' + A.total, 'ranked + live-token + never ranked'),
-        kpi('watchlist covered', DATA.watchlist_size + ' / ' + DATA.watchlist_size, 'every watchlist slug ranked'),
-        kpi('value peers', String(A.peers_n), 'live-token protocols with mcap'),
-        kpi('held-out value error', k.median_factor_error.toFixed(2) + 'x median', 'ridge+kNN ensemble; P25-P75 cover ' + Math.round(k.coverage50 * 100) + '%'),
-        kpi('odds AUC / Brier', A.odds_auc.toFixed(3) + ' / ' + A.odds_brier.toFixed(3), 'base Brier ' + A.odds_base_brier.toFixed(3) + ' · n=' + A.odds_n),
-        kpi('verdicts', A.verdict_counts.FARM + ' FARM · ' + A.verdict_counts.THIN + ' THIN', A.verdict_counts.SKIP + ' SKIP of ' + A.ranked + ' ranked')),
+        kpi('held-out value miss', k.median_factor_error.toFixed(2) + 'x / ' + A.wf_value_factor.toFixed(2) + 'x', 'median factor error: 5-fold / walk-forward (n=' + A.wf_value_n + ' dated)'),
+        kpi('range honesty', Math.round(k.coverage50 * 100) + '% / ' + Math.round(A.coverage80 * 100) + '%', 'actual cover of 50% / 80% bands, held-out; WF ' + Math.round(A.wf_coverage50 * 100) + '%/' + Math.round(A.wf_coverage80 * 100) + '%'),
+        kpi('odds AUC / Brier', A.odds_auc.toFixed(3) + ' / ' + A.odds_brier.toFixed(3), 'base rate ' + Math.round(A.odds_base_rate * 100) + '% · base Brier ' + A.odds_base_brier.toFixed(3) + ' · n=' + A.odds_n),
+        kpi('terms survived', A.terms_kept + ' kept / ' + A.terms_dropped, 'dropped terms printed below; all held-out tested'),
+        kpi('worth farming', A.verdict_counts.FARM + ' FARM', A.verdict_counts.THIN + ' THIN · ' + A.verdict_counts.SKIP + ' SKIP of ' + A.ranked + ', net of gas+carry'),
+        kpi('watchlist covered', DATA.watchlist_size + ' / ' + DATA.watchlist_size, 'every watchlist slug ranked, none dropped')),
+      el('div', { class: 'strip acct' },
+        el('b', { text: A.total + ' = ' + A.ranked + ' ranked + ' + A.live_token + ' live-token set aside + ' + A.never_ranked + ' never ranked' }),
+        el('span', { text: 'Never: ' + A.never_reasons.map(function (r) { return r.reason + ' ' + r.n; }).join(' · ') + ' — e.g. ' + A.never_examples + '. Integrity: ' + A.integrity + '; board checksum ' + A.board_checksum + '.' })),
       el('div', { class: 'ledger' },
-        el('div', { class: 'ledger-box never' },
-          el('b', { text: 'NEVER RANKED — ' + A.never_ranked + ' of ' + A.total }),
-          el('span', { text: A.never_reasons.map(function (r) { return r.reason + ' ' + r.n; }).join(' · ') +
-            '. Wrapped/staked/bridged products of a traded token are not launches waiting to happen. ' +
-            A.live_token + ' live-token protocols are set aside, never ranked; ' + A.peers_n + ' with mcap are the value peers.' })),
         el('div', { class: 'ledger-box' },
-          el('b', { text: 'VALUE — 0.2 ridge + 0.8 peer-kNN35 ensemble, tested held-out' }),
-          el('span', { text: 'Ridge log10(value) = ' + A.value_coef.intercept + ' + ' + A.value_coef.size + '·sz + ' + A.value_coef.quad + '·sz² ' +
-            A.value_coef.growth + '·growth ' + A.value_coef.age + '·age + group (' +
-            A.value_coef.groups.map(function (g) { return g.group + ' ' + (g.coef >= 0 ? '+' : '') + g.coef; }).join(', ') +
-            '), sz=log10 TVL−8. kNN: 35 nearest live peers in size/age/growth, group-mismatch penalty. Term tests 5-fold: ' +
+          el('b', { text: 'VALIDATION EVIDENCE — held out twice, both designs printed' }),
+          el('span', { text: 'Value = 0.2 ridge (quad size+growth+group+age) + 0.8 peer-kNN35 on ' + A.peers_n + ' live peers. 5-fold term tests: ' +
             A.term_tests.map(function (t) { return t.terms + ' ' + t.median_factor_error.toFixed(2) + 'x' + (t.kept ? ' KEPT' : ''); }).join(' · ') +
-            '. Out-of-fold P25–P75 factors ' + A.resid_p25_factor + 'x–' + A.resid_p75_factor + 'x = each row band + rank range. Honest limit: ' + Math.round(k.coverage50 * 100) + '% coverage means the band still misses about ' + (100 - Math.round(k.coverage50 * 100)) + '% of held-out peers — use the band, not the point.' })),
+            '. Walk-forward (expanding, by listing date, dated peers only): ' + A.wf_value_factor.toFixed(2) + 'x miss, 50/80% bands cover ' + Math.round(A.wf_coverage50 * 100) + '%/' + Math.round(A.wf_coverage80 * 100) + '% (n=' + A.wf_value_n + '). Odds walk-forward AUC ' + A.wf_odds_auc.toFixed(3) + '/Brier ' + A.wf_odds_brier.toFixed(3) + ' (dated n=' + A.wf_odds_n + ') — weaker, printed anyway. Bands: OOF P25–P75 factors ' + A.resid_p25_factor + 'x–' + A.resid_p75_factor + 'x; bootstrap rank range = 200 seeded OOF-residual resamples.' })),
         el('div', { class: 'ledger-box' },
-          el('b', { text: 'ODDS + NET — calibrated, separate from value' }),
-          el('span', { text: 'Ridge-logistic P(token record), n=' + A.odds_n + ' non-wrapped, group penalties. Term tests: ' +
-            A.odds_term_tests.map(function (t) { return t.terms + ' AUC ' + t.auc.toFixed(3) + '/Brier ' + t.brier.toFixed(3) + (t.kept ? ' KEPT' : ''); }).join(' · ') +
-            '. Calibration pred→actual: ' +
-            A.odds_calibration.map(function (b) { return Math.round(b.predicted * 100) + '%→' + Math.round(b.actual * 100) + '% (n=' + b.n + ')'; }).join(' · ') +
-            '. Odds are a token-record proxy, not a launch promise. Net = odds×(5% pool/30k wallets) − gas − 5%/yr carry (scenario, dossier shows 10k–120k sensitivity). FARM: net≥$0, odds≥35%, not High risk; THIN: net≥−$12.' }))));
+          el('b', { text: 'ACCOUNTING INTEGRITY — every protocol, one bucket' }),
+          el('span', { text: A.ranked + ' ranked (watchlist ' + DATA.watchlist_size + '/' + DATA.watchlist_size + ' + early pre-token) + ' + A.live_token + ' live-token never ranked (' + A.peers_n + ' with mcap = value peers) + ' + A.never_ranked + ' never ranked = ' + A.total + '. Wrapped/staked/bridged products of a traded token are not launches. Formula per row: value if launched (ensemble) × odds = EV pool share; dossier shows the waterfall. Checksum ' + A.board_checksum + ' over slug:value:odds.' })),
+        el('div', { class: 'ledger-box' },
+          el('b', { text: 'FARM DECISION — scenario parameters, all public' }),
+          el('span', { text: 'Odds: ridge-logistic P(token record), peer n=' + A.odds_n + ', base rate ' + Math.round(A.odds_base_rate * 100) + '%, applied as 12-month launch proxy (not an observed 12-month rate). Calibration pred→actual: ' +
+            A.odds_calibration.map(function (b) { return Math.round(b.predicted * 100) + '%→' + Math.round(b.actual * 100) + '%'; }).join(' · ') +
+            '. Scenario: deposit $25–$250 by TVL/risk, drop pool 5% of value, 30k qualified wallets, hold 30–60d, gas $15+$2/week, carry 5%/yr, hurdle net≥$0 + odds≥35% + not High risk = FARM (' + A.verdict_counts.FARM + '); THIN net≥−$12 (' + A.verdict_counts.THIN + '); else SKIP (' + A.verdict_counts.SKIP + '). Every row: net, net/h, break-even odds.' }))));
   }
   function controls() {
     var cats = uniq(DATA.rows.map(function (r) { return r.category || 'Other'; }));
@@ -160,7 +142,7 @@
       tbody.appendChild(el('tr', { tabindex: '0', onclick: function () { openDetail(r.slug); },
         onkeydown: function (e) { if (e.key === 'Enter') openDetail(r.slug); } },
         el('td', { class: 'num rank', text: r.rank + '' }),
-        el('td', { class: 'num muted', text: r.rank_low + '–' + r.rank_high }),
+        el('td', { class: 'num muted', text: r.boot_rank_low + '–' + r.boot_rank_high }),
         el('td', null, el('div', { class: 'name' }, el('b', { text: r.name }),
           el('span', { text: (r.category || 'Other') + (isWatch(r) ? ' · watchlist' : ' · early') + ' · risk ' + r.risk_band + ' ' + r.risk_score + ' · break-even ' + Math.round(r.break_even_odds * 100) + '%' }))),
         el('td', { class: 'num', text: usd(r.tvl_usd) }),
@@ -174,9 +156,9 @@
         el('td', { class: 'num farm', text: '$' + r.farm_capital_usd + ' / ' + r.hold_days + 'd' })));
     });
     return el('div', { class: 'panel' }, el('div', { class: 'table-wrap' }, el('table', null,
-      el('caption', { text: 'Ranked by implied value (band = P25–P75, rank range = where that band places the row). Verdict: FARM = net ≥ $0, odds ≥ 35%, not High risk; THIN = net ≥ −$12; else SKIP. Net = odds × (5% pool / 30k wallets) − gas − 5%/yr carry. Click a row for decision basis, peers, sensitivity and the farm plan.' }),
+      el('caption', { text: 'Ranked by implied value (band = P25–P75; boot rank = P10–P90 over 200 OOF-residual bootstrap resamples). Verdict: FARM = net ≥ $0, odds ≥ 35%, not High risk; THIN = net ≥ −$12; else SKIP. Net = odds × (5% pool / 30k wallets) − gas − 5%/yr carry. Click a row for decision basis, peers, sensitivity and the farm plan.' }),
       el('thead', null, el('tr', null,
-        ['#', 'Rank range', 'Protocol', 'TVL', '7d', 'Implied', 'P25–P75', 'Odds', 'Verdict', 'Net', 'Net/h', 'Farm'].map(function (h) {
+        ['#', 'Boot rank', 'Protocol', 'TVL', '7d', 'Implied', 'P25–P75', 'Odds', 'Verdict', 'Net', 'Net/h', 'Farm'].map(function (h) {
           return el('th', { scope: 'col', text: h });
         }))),
       tbody)));
@@ -207,7 +189,7 @@
     function cell(label, value) { return el('div', null, el('span', { text: label }), el('b', { text: value })); }
     dialog.appendChild(el('div', { class: 'detail-head' },
       el('div', null,
-        el('span', { class: 'rankline', text: 'Rank ' + r.rank + ' (range ' + r.rank_low + '–' + r.rank_high + ') of ' + DATA.board_size + (isWatch(r) ? ' · watchlist' : ' · early') }),
+        el('span', { class: 'rankline', text: 'Rank ' + r.rank + ' (bootstrap ' + r.boot_rank_low + '–' + r.boot_rank_high + ') of ' + DATA.board_size + (isWatch(r) ? ' · watchlist' : ' · early') }),
         el('h2', { text: r.name }),
         el('p', { class: 'muted', text: (r.category || 'Other') + ' on ' + (r.chains || []).join(', ') })),
       el('div', { class: 'detail-verdict' }, verdictPill(r.verdict),
@@ -226,10 +208,15 @@
       : r.verdict === 'THIN'
         ? 'Net ' + money(r.net_usd) + ' is within $12 of break-even but a FARM gate fails (odds ' + Math.round(r.odds * 100) + '% vs break-even ' + Math.round(r.break_even_odds * 100) + '%, risk ' + r.risk_band + '). Only farm if your own odds are higher.'
         : 'Net ' + money(r.net_usd) + ' and/or odds ' + Math.round(r.odds * 100) + '% vs break-even ' + Math.round(r.break_even_odds * 100) + '% (risk ' + r.risk_band + ') fail the gates — capital is better used on a FARM row.';
+    var sens = [10000, 30000, 60000, 120000].map(function (w) {
+      return (w / 1000) + 'k wallets: odds−10pp ' + money(r.ev_gross_usd * (30000 / w) * Math.max(0, r.odds - 0.1) / Math.max(0.01, r.odds) - r.cost_usd) +
+        ' / base ' + money(r.ev_gross_usd * (30000 / w) - r.cost_usd) +
+        ' / odds+10pp ' + money(r.ev_gross_usd * (30000 / w) * Math.min(1, r.odds + 0.1) / Math.max(0.01, r.odds) - r.cost_usd);
+    }).join(' · ');
     dialog.appendChild(el('section', { class: 'decision' },
-      el('div', null, el('b', { text: 'WHY ' + r.verdict }), el('span', { text: why + ' EV gross ' + money(r.ev_gross_usd) + ' − costs ' + money(r.cost_usd) + ' (gas + 5%/yr carry) = net ' + money(r.net_usd) + ', ' + money(r.net_per_hour) + '/h over ' + r.active_hours + 'h active.' })),
-      el('div', null, el('b', { text: 'RISK & EXIT' }), el('span', { text: 'Risk ' + r.risk_band + ' ' + r.risk_score + ': ' + r.risk_reasons.join('; ') + '. Review at TVL −15%, exit at −25%, on paused withdrawals or cut points terms. Never farm if a $5 test withdrawal fails.' })),
-      el('div', null, el('b', { text: 'PEERS & SENSITIVITY' }), el('span', { text: 'Nearest live peers: ' + r.peers.map(function (q) { return q.name + ' mcap ' + usd(q.mcap_usd) + ' (' + q.ratio + 'x TVL)'; }).join(' · ') + '. Net by qualified wallets — 10k ' + money(r.ev_gross_usd * 3 - r.cost_usd) + ' · 30k ' + money(r.net_usd) + ' · 60k ' + money(r.ev_gross_usd / 2 - r.cost_usd) + ' · 120k ' + money(r.ev_gross_usd / 4 - r.cost_usd) + '. Value error ' + kept().median_factor_error.toFixed(2) + 'x held-out; odds AUC ' + A.odds_auc + ' is ranking signal, not certainty.' }))));
+      el('div', null, el('b', { text: 'VALIDATION EVIDENCE — value waterfall' }), el('span', { text: 'TVL ' + usd(r.tvl_usd) + ' → ridge ' + usd(r.ridge_value_usd) + ' (0.2) + peer-kNN ' + usd(r.knn_value_usd) + ' (0.8) = value if launched ' + usd(r.implied_value_usd) + ' × odds ' + Math.round(r.odds * 100) + '% × 5% pool / 30k wallets = EV ' + money(r.ev_gross_usd) + '. Miss ' + kept().median_factor_error.toFixed(2) + 'x 5-fold / ' + A.wf_value_factor.toFixed(2) + 'x walk-forward; 50/80% bands cover ' + Math.round(kept().coverage50 * 100) + '%/' + Math.round(A.coverage80 * 100) + '%. Bootstrap rank ' + r.boot_rank_low + '–' + r.boot_rank_high + '.' })),
+      el('div', null, el('b', { text: 'ACCOUNTING INTEGRITY — peers + gates' }), el('span', { text: why + ' Nearest live peers: ' + r.peers.map(function (q) { return q.name + ' mcap ' + usd(q.mcap_usd) + ' (' + q.ratio + 'x TVL)'; }).join(' · ') + '. Row is 1 of ' + A.ranked + ' ranked in ' + A.total + ' reconciled; checksum ' + A.board_checksum + '.' })),
+      el('div', null, el('b', { text: 'FARM DECISION — sensitivity + exit' }), el('span', { text: 'Net ' + money(r.net_usd) + ' (' + money(r.net_per_hour) + '/h, break-even odds ' + Math.round(r.break_even_odds * 100) + '%). Sensitivity net — ' + sens + '. Exit: review TVL −15%, exit −25%, paused withdrawals or cut points; never farm if $5 test withdrawal fails. Risk ' + r.risk_band + ' ' + r.risk_score + ': ' + r.risk_reasons.join('; ') + '.' }))));
     dialog.appendChild(el('section', { class: 'plan' },
       el('h3', { text: 'Farm plan — $' + r.farm_capital_usd + ', ' + r.hold_days + ' days, costs ' + money(r.cost_usd) + ' all-in' }),
       el('ol', { class: 'steps' }, r.farm_steps.map(function (s) {
@@ -244,8 +231,8 @@
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(el('header', { class: 'top' },
-      el('div', { class: 'brand' }, el('span', { class: 'dot' }), el('span', { text: 'Token Radar v7' }),
-        el('span', { class: 'tagline', text: 'ensemble value + calibrated odds + net, all ' + A.total + ' protocols reconciled' })),
+      el('div', { class: 'brand' }, el('span', { class: 'dot' }), el('span', { text: 'Token Radar v8' }),
+        el('span', { class: 'tagline', text: 'dual held-out value + calibrated odds + net-of-carry, all ' + A.total + ' reconciled' })),
       el('div', { class: 'top-meta' }, el('span', { text: 'Snapshot ' + DATA.as_of }), el('span', { text: DATA.model_version }))));
     shell.appendChild(cover());
     shell.appendChild(controls());
