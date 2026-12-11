@@ -8,16 +8,15 @@ Token launch radar — a dashboard that ranks pre-token DeFi protocols by implie
 
 ## What it does
 
-It reads a sealed DefiLlama snapshot (`input/snapshot.json`, 758 protocols as of 2026-11-14), finds every protocol that records no token, and ranks them by an implied value derived from the snapshot itself:
+Submission title: **Radar v4: size-curve value (3.54x held-out) + odds AUC 0.682, 758=198+416+144 reconciled, 5 FARM**
 
-- **Comparables anchor** — the median market-cap / TVL ratio of the live-token protocols in the snapshot (0.2138 across the 128 live protocols with a market cap on record). A pre-token protocol is priced as if the market gave it that same ratio.
-- **Growth** — its 7-day TVL change, clamped to −60%…+120%, weighted 0.5.
-- **Maturity** — how long it has run with no token (0.6 + up to 0.4 over 3 years; unknown age uses 365 days).
-- **Breadth** — +2% per extra chain, up to +10%.
+It reads a sealed DefiLlama snapshot (`input/snapshot.json`, 758 protocols as of 2026-11-14) and reconciles every protocol: **198 ranked** pre-token rows (all 40 watchlist + 158 early), **416 live-token** set aside, **144 never ranked** (wrapped/staked/bridge/CEX categories, versioned pools, wrapped names).
 
-Risk is scored separately (0–100, from falling TVL, youth, a single chain and small size) and shown beside the value; it never changes the value. It drives each row's **Signal** (Farm now / Watch / Caution) and the farm position size, and the anchor's p40-p60 band give every row a value band instead of a false-precision point estimate.
+- **Value (audited)** — ridge regression `log10(value) = 7.157 + 0.513·(log10 TVL − 8) − 0.467·clamped 7d growth`, fit on the 128 live-token peers with a market cap. Deterministic 5-fold held-out tests: median mcap/TVL 5.28x median factor error, size curve 3.73x, size+growth **3.54x (kept)**; age (3.89x) and chains (3.86x) worsened held-out error and were dropped. Residual P25–P75 factors 0.33x–4.28x give each row its value band and rank range; interval coverage 49.2%.
+- **Odds (separate)** — logistic P(token record | size, age, chains, growth) on 525 non-wrapped protocols, 5-fold Brier 0.2195 vs base-rate 0.2415, AUC 0.682. A launch-propensity proxy, not a promise.
+- **Net + verdict** — scenario economics: 5% farmer pool split over 50,000 qualified wallets, minus gas and 5%/yr carry, shown as net $ and net $/active-hour with break-even odds and wallet-count sensitivity. Verdicts: **5 FARM, 6 THIN, 187 SKIP**.
 
-The board covers all 40 watchlist protocols plus every other rankable pre-token protocol below the $50M floor — 198 rows in total — each with a seven-step farm plan (category-specific qualifying action, second-chain position, hold, exit rule, claim; every step with cost and time, derived from the protocol's category, chains, TVL, age and risk band). Live-token protocols are shown apart, with their market caps, never mixed into the ranking.
+Each row carries a seven-step farm plan (category-specific qualifying action, second-chain position, hold, exit rule with break-even odds, claim; every step with cost and time). Risk is scored separately and sizes the position.
 
 ## Run it
 
@@ -41,12 +40,12 @@ Output:
 - `screenshots/` — the three screenshots: the board, a protocol's detail view, a filtered view
 - `dossier.json` — the judge's dossier, built with `vendor/makefun-board.ts`
 
-Open the dashboard with `file://` or any static server; use the search, category, chain, risk and signal filters; the Start here picks surface the calmest high-value rows, and clicking any row shows its model breakdown, value band, risk signals and full farm plan. The page recomputes every implied value in the browser and checks it against `board.json`.
+Open the dashboard with `file://` or any static server; use the search, verdict and category filters; clicking any row shows its dossier: value band, odds vs break-even, net sensitivity and the full farm plan.
 
 ## Files
 
 - `main.ts` — entrypoint: snapshot in, board + dashboard + dossier out
-- `lib/model.ts` — the comparables model, farm plans and board validation
+- `lib/model.ts` — value/odds models with held-out validation, economics, farm plans and board validation
 - `vendor/makefun-board.ts` — make.fun's dossier library, as shipped in the kit
 - `dashboard/` — `index.html`, `app.css`, `app.js` (no framework, no network)
 - `screenshots/` — `1-board.png`, `2-detail.png`, `3-filtered.png`

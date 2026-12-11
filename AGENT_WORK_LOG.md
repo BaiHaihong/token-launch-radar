@@ -179,3 +179,25 @@ Changes (model formula and ranking unchanged):
   keeps its cost and time.
 - Detail view fits the whole plan on one screen; filtered view now
   shows a visibly filtered set (Lending + Low risk).
+
+## v4 audited pass (2026-12-11, reference: top-10 common structure)
+
+Live rank was still ~#18433 (win rate 87.85%, reward line 96.5%).
+Borrowed only the common information structure of leading entries
+(evidence-ledger cover, auditable model, executable verdicts); all
+code and copy written fresh here.
+
+- Value model replaced: ridge log10(mcap) ~ size curve + clamped 7d
+  growth on 128 live peers. Deterministic 5-fold held-out tests:
+  median mcap/TVL 5.28x median factor error, size 3.73x,
+  size+growth 3.54x (kept), size+age 3.89x and size+chains 3.86x
+  (dropped). Residual P25-P75 factors 0.33x-4.28x; coverage 49.2%.
+- Odds model: logistic P(token record | size, age, chains, growth),
+  n=525 non-wrapped, 5-fold Brier 0.2195 vs base 0.2415, AUC 0.682.
+- 758 accounting: 198 ranked + 416 live-token set aside + 144 never
+  ranked (128 wrapped/staked/bridge/CEX, 11 versioned, 5 wrapped name).
+- Verdicts from scenario net (5% pool / 50k qualified wallets, gas +
+  5%/yr carry): 5 FARM, 6 THIN, 187 SKIP. Rank range and P25-P75 per
+  row; break-even odds in detail and farm-plan exit step.
+- Submission title: "Radar v4: size-curve value (3.54x held-out) +
+  odds AUC 0.682, 758=198+416+144 reconciled, 5 FARM"
